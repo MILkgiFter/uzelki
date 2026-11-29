@@ -1,0 +1,16 @@
+{
+  "name": "uzelki",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "vite": "^7.3.8",
+    "vitest": "^3.2.7"
+  }
+}
