@@ -6,6 +6,8 @@
 - Чистый JavaScript (ES-модули) + Canvas 2D + Vite, тесты на Vitest, Android через Capacitor. Без игровых движков.
 - Экран: портрет 390×844 основной, десктоп 1280×800.
 - `npm install` · запуск `npm run dev` → `http://localhost:5173` · сборка `npm run build` · тесты `npm test`
+- Ролик: открыть `http://localhost:5173/?demo&level=9` (параметр `gap` — пауза между тапами, мс), дождаться заголовка «DEMO: готово», затем `npm run video` → `video/uzelki-demo.mp4`.
+- Пульт звуков: `http://localhost:5173/soundboard.html`.
 
 ## Структура
 `src/config.js` (все числа и цвета) · `src/level.js` (модель, генератор, логика, без DOM) · `src/render.js` (рисование) · `src/main.js` (ввод, состояние, экраны) · `tests/`

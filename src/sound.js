@@ -21,6 +21,12 @@ export function saveSettings(storage, s) {
   storage.setItem(CFG.settingsKey, JSON.stringify(s));
 }
 
+// Глобальная тишина (запись ролика), не трогает настройки игрока
+let silenced = false;
+export function silence(v) {
+  silenced = v;
+}
+
 // ---------- Вибрация ----------
 
 export const VIBRO = {
@@ -34,7 +40,7 @@ export const VIBRO = {
 };
 
 export function vibrate(settings, name, nav = typeof navigator !== 'undefined' ? navigator : null) {
-  if (!settings.vibro || !nav || typeof nav.vibrate !== 'function') return false;
+  if (silenced || !settings.vibro || !nav || typeof nav.vibrate !== 'function') return false;
   // до первого касания браузер всё равно запретит вибрацию — не вызываем
   if (nav.userActivation && !nav.userActivation.hasBeenActive) return false;
   const p = VIBRO[name];
@@ -250,7 +256,7 @@ export const SOUNDS = {
 
 // raw: true — играть ровно этот вариант (для пульта), без подмены из CFG.sound.use
 export function playSound(settings, name, { raw = false } = {}) {
-  if (!settings.sound) return;
+  if (silenced || !settings.sound) return;
   const s = SOUNDS[raw ? name : (CFG.sound.use && CFG.sound.use[name]) || name];
   if (!s || !ctx()) return;
   if (ac.state === 'suspended') ac.resume();

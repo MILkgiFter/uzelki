@@ -610,7 +610,18 @@ function drawParticles(ctx, S, now) {
     const y = p.y + p.vy * t + 0.5 * p.g * t * t;
     ctx.globalAlpha = 1 - k;
     ctx.fillStyle = p.color;
-    if (p.kind === 'confetti') {
+    if (p.kind === 'ring') {
+      // след пальца (для ролика)
+      ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+      ctx.lineWidth = 4 * (1 - k) + 1;
+      ctx.beginPath();
+      ctx.arc(x, y, p.r + k * 26, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.35)';
+      ctx.beginPath();
+      ctx.arc(x, y, p.r * (1 - k * 0.5), 0, Math.PI * 2);
+      ctx.fill();
+    } else if (p.kind === 'confetti') {
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(p.rot + t * p.spin);
@@ -712,6 +723,33 @@ function drawLose(ctx, S, L, now) {
   ctx.globalAlpha = 1;
 }
 
+// Крупная надпись поверх шапки (для ролика)
+function drawCaption(ctx, L, cap, now) {
+  const t = Math.min(1, (now - cap.from) / 250, (cap.to - now) / 250);
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, t);
+  ctx.font = `900 ${cap.size || 30}px ${FONT}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const y = cap.y ?? CFG.hudH / 2 + 6;
+  const w = ctx.measureText(cap.text).width + 40;
+  const sc = 0.85 + 0.15 * easeBack(Math.min(1, (now - cap.from) / 300));
+  ctx.translate(L.W / 2, y);
+  ctx.scale(sc, sc);
+  ctx.fillStyle = C.btnShadow;
+  rrect(ctx, -w / 2, -26 + 4, w, 52, 26);
+  ctx.fill();
+  const g = ctx.createLinearGradient(0, -26, 0, 26);
+  g.addColorStop(0, C.pillTop);
+  g.addColorStop(1, C.pillBottom);
+  ctx.fillStyle = g;
+  rrect(ctx, -w / 2, -26, w, 52, 26);
+  ctx.fill();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillText(cap.text, 0, 2);
+  ctx.restore();
+}
+
 // ---------- Кадр ----------
 
 export function draw(ctx, S, L, now) {
@@ -737,10 +775,13 @@ export function draw(ctx, S, L, now) {
   ctx.fillText(label, 28, CFG.hudH / 2 + 1);
   roundButton(ctx, L.restart.x, L.restart.y, L.restart.r, false);
   icon(ctx, 'restart', L.restart.x, L.restart.y, 0.95);
-  roundButton(ctx, L.soundBtn.x, L.soundBtn.y, L.soundBtn.r, false);
-  icon(ctx, S.settings.sound ? 'sound' : 'mute', L.soundBtn.x, L.soundBtn.y, 0.85);
-  roundButton(ctx, L.vibroBtn.x, L.vibroBtn.y, L.vibroBtn.r, false);
-  icon(ctx, S.settings.vibro ? 'vibro' : 'novibro', L.vibroBtn.x, L.vibroBtn.y, 0.85);
+  if (!S.recording) {
+    // при записи ролика настройки игрока в кадр не попадают
+    roundButton(ctx, L.soundBtn.x, L.soundBtn.y, L.soundBtn.r, false);
+    icon(ctx, S.settings.sound ? 'sound' : 'mute', L.soundBtn.x, L.soundBtn.y, 0.85);
+    roundButton(ctx, L.vibroBtn.x, L.vibroBtn.y, L.vibroBtn.r, false);
+    icon(ctx, S.settings.vibro ? 'vibro' : 'novibro', L.vibroBtn.x, L.vibroBtn.y, 0.85);
+  }
 
   // Катушки
   L.slots.forEach((pos, i) => {
@@ -857,6 +898,8 @@ export function draw(ctx, S, L, now) {
     ctx.textBaseline = 'middle';
     ctx.fillText(t, L.W / 2, cy + 1);
   }
+
+  if (S.caption && now >= S.caption.from && now < S.caption.to) drawCaption(ctx, L, S.caption, now);
 
   if (S.won) drawWin(ctx, S, L, now);
   if (S.lost) drawLose(ctx, S, L, now);

@@ -1,0 +1,41 @@
+import { defineConfig } from 'vite';
+import fs from 'node:fs';
+import path from 'node:path';
+
+// Только для разработки: принимает кадры ролика из src/demo.js и кладёт в video/frames/
+function frameSink() {
+  const dir = path.resolve('video/frames');
+  return {
+    name: 'frame-sink',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use('/__frames', (req, res) => {
+        if (req.method !== 'POST') {
+          res.statusCode = 405;
+          return res.end();
+        }
+        const name = req.url.replace(/^\//, '');
+        const chunks = [];
+        req.on('data', (c) => chunks.push(c));
+        req.on('end', () => {
+          if (name === 'start') {
+            fs.rmSync(dir, { recursive: true, force: true });
+            fs.mkdirSync(dir, { recursive: true });
+          } else if (name === 'done') {
+            fs.writeFileSync(path.join(dir, 'done.json'), Buffer.concat(chunks));
+          } else if (/^\d+$/.test(name)) {
+            fs.writeFileSync(path.join(dir, name.padStart(5, '0') + '.jpg'), Buffer.concat(chunks));
+          } else {
+            res.statusCode = 400;
+            return res.end();
+          }
+          res.end('ok');
+        });
+      });
+    },
+  };
+}
+
+export default defineConfig({
+  plugins: [frameSink()],
+});

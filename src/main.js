@@ -13,6 +13,10 @@ const inv = loadInventory(localStorage);
 const settings = loadSettings(localStorage);
 let S;
 let L;
+// Часы и размер экрана можно подменить (тесты, запись ролика)
+let manualClock = null;
+let view = null;
+const clock = () => (manualClock ?? performance.now());
 
 function loadLevel(n) {
   const level = generateLevel(n);
@@ -45,9 +49,9 @@ function loadLevel(n) {
 }
 
 function resize() {
-  const dpr = window.devicePixelRatio || 1;
-  const W = window.innerWidth;
-  const H = window.innerHeight;
+  const dpr = view ? view.dpr : window.devicePixelRatio || 1;
+  const W = view ? view.W : window.innerWidth;
+  const H = view ? view.H : window.innerHeight;
   canvas.width = Math.round(W * dpr);
   canvas.height = Math.round(H * dpr);
   canvas.style.width = W + 'px';
@@ -67,7 +71,7 @@ function boosterEnabled(key) {
 }
 
 function useBooster(key) {
-  const now = performance.now();
+  const now = clock();
   if (key === 'scissors' && S.cutMode) {
     S.cutMode = false; // повторный тап — отмена режима
     feedback(settings, 'click');
@@ -106,7 +110,7 @@ function useBooster(key) {
 // ---------- Эффекты ----------
 
 function puff(pts, color) {
-  const now = performance.now();
+  const now = clock();
   const wool = CFG.wool[color];
   for (let i = 0; i < pts.length - 1; i++) {
     const [ax, ay] = pts[i];
@@ -130,7 +134,7 @@ function puff(pts, color) {
 }
 
 function confetti() {
-  const now = performance.now();
+  const now = clock();
   for (let i = 0; i < 70; i++) {
     const w = CFG.wool[i % CFG.wool.length];
     S.fx.push({
@@ -156,7 +160,8 @@ const inRect = (x, y, b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y +
 const inCircle = (x, y, b, extra = 6) => Math.hypot(x - b.x, y - b.y) <= b.r + extra;
 
 function onTap(x, y) {
-  const now = performance.now();
+  const now = clock();
+  if (S.showTaps) S.fx.push({ kind: 'ring', x, y, vx: 0, vy: 0, g: 0, r: 12, color: '#FFFFFF', t0: now, life: 480 });
   if (S.won) {
     if (now - S.endAt > CFG.winDelayMs) {
       feedback(settings, 'click');
@@ -315,11 +320,12 @@ window.addEventListener('resize', resize);
 
 let last = performance.now();
 function frame(now) {
+  requestAnimationFrame(frame);
+  if (manualClock !== null) return; // время ведёт внешний код
   const dt = Math.min((now - last) / 1000, 1 / 30);
   last = now;
   update(dt, now);
   draw(ctx, S, L, now);
-  requestAnimationFrame(frame);
 }
 
 const saved = parseInt(localStorage.getItem(CFG.saveKey) || '1', 10);
@@ -327,23 +333,31 @@ loadLevel(Number.isFinite(saved) && saved > 0 ? saved : 1);
 requestAnimationFrame(frame);
 
 if (import.meta.env.DEV) {
-  // advance(ms) — прокрутить симуляцию вручную (для тестов, когда вкладка скрыта и rAF стоит)
-  let vt = 0;
-  const advanceTime = (ms) => {
-    vt = Math.max(vt, performance.now());
-    for (let i = 0; i < Math.ceil(ms / (1000 / 60)); i++) {
-      vt += 1000 / 60;
-      update(1 / 60, vt);
-    }
-  };
-  window.__game = {
+  // Ручное время: advance(ms) крутит симуляцию шагами по 1/fps (тесты, запись ролика)
+  const api = {
     get state() { return S; },
     get layout() { return L; },
+    canvas,
     inv,
+    settings,
+    now: clock,
     loadLevel,
     onTap,
     useBooster,
-    advance: advanceTime,
-    render: () => draw(ctx, S, L, vt || performance.now()),
+    advance(ms, fps = 60) {
+      if (manualClock === null) manualClock = performance.now();
+      const n = Math.max(1, Math.round((ms * fps) / 1000));
+      for (let i = 0; i < n; i++) {
+        manualClock += 1000 / fps;
+        update(1 / fps, manualClock);
+      }
+    },
+    render: () => draw(ctx, S, L, clock()),
+    setView(v) {
+      view = v;
+      resize();
+    },
   };
+  window.__game = api;
+  if (new URLSearchParams(location.search).has('demo')) import('./demo.js').then((m) => m.runDemo(api));
 }
