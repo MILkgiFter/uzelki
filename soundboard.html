@@ -14,23 +14,30 @@
       b { display: block; font-size: 15px; }
       span { font-size: 13px; color: #8A6845; }
       code { font-size: 12px; color: #B07E47; }
+      h2 { font-size: 16px; margin: 22px 0 8px; }
+      .compare button { border-color: #F26B3A; background: #FFF4EC; }
     </style>
   </head>
   <body>
     <h1>Пульт звуков</h1>
     <p>Нажимай и слушай. Напиши, какой звук не нравится и что не так (громко, резко, скучно, «пищит»), — поменяю по одному.</p>
+    <h2>Сравни: «Катушка заполнена»</h2>
+    <div class="grid compare" id="compare"></div>
+    <h2>Все звуки игры</h2>
     <div class="grid" id="grid"></div>
     <script type="module">
       import { SOUNDS, playSound, unlockAudio } from '/src/sound.js';
       const grid = document.getElementById('grid');
+      const compare = document.getElementById('compare');
       for (const [key, s] of Object.entries(SOUNDS)) {
+        const box = key.startsWith('spoolDone') ? compare : grid;
         const b = document.createElement('button');
         b.innerHTML = `<b>${s.title}</b><span>${s.desc}</span><br><code>${key}</code>`;
         b.addEventListener('click', () => {
           unlockAudio();
-          playSound({ sound: true }, key);
+          playSound({ sound: true }, key, { raw: true });
         });
-        grid.appendChild(b);
+        box.appendChild(b);
       }
     </script>
   </body>

@@ -165,12 +165,39 @@ export const SOUNDS = {
     },
   },
   spoolDone: {
-    title: 'Катушка заполнена',
+    title: 'Катушка заполнена — А (было)',
     desc: 'два звонких тона (квинта)',
     play() {
       tone({ type: 'triangle', f0: 660, dur: 0.25, peak: 0.17 });
       tone({ type: 'triangle', f0: 990, dur: 0.3, peak: 0.17, t: 0.07 });
       tone({ f0: 1980, dur: 0.25, peak: 0.04, t: 0.07 });
+    },
+  },
+  spoolDoneB: {
+    title: 'Катушка заполнена — Б',
+    desc: 'мягкий колокольчик, долго звенит',
+    play() {
+      // колокол: основной тон + негармонические обертоны, медленное затухание
+      tone({ f0: 1046, dur: 0.7, peak: 0.13, attack: 0.003 });
+      tone({ f0: 1046 * 2.76, dur: 0.35, peak: 0.035, attack: 0.003 });
+      tone({ f0: 1046 * 5.4, dur: 0.18, peak: 0.015, attack: 0.003 });
+      tone({ f0: 1568, dur: 0.6, peak: 0.07, t: 0.09, attack: 0.003 });
+    },
+  },
+  spoolDoneC: {
+    title: 'Катушка заполнена — В',
+    desc: 'мягкий «пуф» + быстрый мажорный аккорд снизу вверх',
+    play() {
+      noise({ dur: 0.12, peak: 0.12, type: 'lowpass', f0: 1400, f1: 400 });
+      [523, 659, 784].forEach((f, i) => tone({ f0: f, dur: 0.28 - i * 0.04, peak: 0.12, t: 0.04 + i * 0.05 }));
+    },
+  },
+  spoolDoneD: {
+    title: 'Катушка заполнена — Г',
+    desc: 'короткий «монетка-собрал» (два ярких ноты)',
+    play() {
+      tone({ type: 'square', f0: 988, dur: 0.07, peak: 0.07, filter: { type: 'lowpass', f: 3000 } });
+      tone({ type: 'square', f0: 1319, dur: 0.3, peak: 0.07, t: 0.07, filter: { type: 'lowpass', f: 3000 } });
     },
   },
   win: {
@@ -221,9 +248,10 @@ export const SOUNDS = {
   },
 };
 
-export function playSound(settings, name) {
+// raw: true — играть ровно этот вариант (для пульта), без подмены из CFG.sound.use
+export function playSound(settings, name, { raw = false } = {}) {
   if (!settings.sound) return;
-  const s = SOUNDS[name];
+  const s = SOUNDS[raw ? name : (CFG.sound.use && CFG.sound.use[name]) || name];
   if (!s || !ctx()) return;
   if (ac.state === 'suspended') ac.resume();
   s.play();

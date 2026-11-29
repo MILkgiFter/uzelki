@@ -2,7 +2,11 @@
 export const CFG = {
   saveKey: 'uzelki.level',
   settingsKey: 'uzelki.settings',
-  sound: { volume: 0.8 },
+  sound: {
+    volume: 0.8,
+    // какой вариант звука играет в игре (варианты лежат в SOUNDS, сравниваются в /soundboard.html)
+    use: { spoolDone: 'spoolDone' },
+  },
 
   // Раскладка экрана (в CSS-пикселях)
   hudH: 56,
