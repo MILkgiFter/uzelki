@@ -32,6 +32,8 @@ export function computeLayout(W, H, level) {
   }
   const queueLabel = { x: slots[slots.length - 1].x + CFG.spoolGap / 2 + 10, y: spoolY };
   const restart = { x: W - 34, y: CFG.hudH / 2 + 4, r: 19 };
+  const vibroBtn = { x: restart.x - 46, y: restart.y, r: 17 };
+  const soundBtn = { x: vibroBtn.x - 42, y: restart.y, r: 17 };
   const barY = Math.min(H - CFG.boosterBarH / 2 - 6, by + bh + frame + CFG.boosterBarH / 2 + 2);
   const boosters = ['undo', 'slot', 'scissors'].map((key, i) => ({
     key,
@@ -47,7 +49,7 @@ export function computeLayout(W, H, level) {
     w: bw2,
     h: 48,
   }));
-  return { W, H, cell, bx, by, bw, bh, ropeW, peg, slots, buffer, queueLabel, restart, boosters, loseButtons };
+  return { W, H, cell, bx, by, bw, bh, ropeW, peg, slots, buffer, queueLabel, restart, soundBtn, vibroBtn, boosters, loseButtons };
 }
 
 export function ropePixels(rope, layout) {
@@ -143,8 +145,8 @@ export function drawRope(ctx, pts, colorIdx, w, opts = {}) {
   strokePath(ctx, pts);
   // скрутка нитей: косые штрихи вдоль верёвки
   ctx.strokeStyle = wool.dark;
-  ctx.globalAlpha = 0.42;
-  ctx.lineWidth = Math.max(1.2, w * 0.13);
+  ctx.globalAlpha = 0.3;
+  ctx.lineWidth = Math.max(1.2, w * 0.11);
   ctx.beginPath();
   const step = w * 0.5;
   let carry = 0;
@@ -171,10 +173,14 @@ export function drawRope(ctx, pts, colorIdx, w, opts = {}) {
   ctx.globalAlpha = 1;
   // блик сверху
   ctx.save();
-  ctx.translate(-w * 0.1, -w * 0.17);
+  ctx.translate(-w * 0.08, -w * 0.18);
   ctx.strokeStyle = wool.light;
-  ctx.globalAlpha = 0.7;
-  ctx.lineWidth = w * 0.2;
+  ctx.globalAlpha = 0.85;
+  ctx.lineWidth = w * 0.24;
+  strokePath(ctx, pts);
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.globalAlpha = 0.45;
+  ctx.lineWidth = w * 0.09;
   strokePath(ctx, pts);
   ctx.restore();
   ctx.globalAlpha = 1;
@@ -186,55 +192,85 @@ let bgCache = null;
 function background(W, H) {
   if (bgCache && bgCache.W === W && bgCache.H === H) return bgCache.c;
   const { c, g } = offscreen(W, H);
-  const lg = g.createLinearGradient(0, 0, 0, H);
+  const lg = g.createLinearGradient(0, 0, W * 0.3, H);
   lg.addColorStop(0, C.bgTop);
   lg.addColorStop(1, C.bgBottom);
   g.fillStyle = lg;
   g.fillRect(0, 0, W, H);
-  // вязаный узор «косичкой» еле заметно
-  g.strokeStyle = C.knit;
-  g.lineWidth = 1.4;
-  g.lineCap = 'round';
-  const sx = 18;
-  const sy = 14;
-  for (let y = 6; y < H; y += sy) {
-    for (let x = (Math.floor(y / sy) % 2) * (sx / 2); x < W + sx; x += sx) {
-      g.beginPath();
-      g.moveTo(x - 4, y - 3);
-      g.lineTo(x, y + 3);
-      g.lineTo(x + 4, y - 3);
-      g.stroke();
-    }
+  // мягкие «пузыри» света
+  const rng = makeRng(42);
+  for (let i = 0; i < 9; i++) {
+    const x = rng() * W;
+    const y = rng() * H;
+    const r = 40 + rng() * 110;
+    const rg = g.createRadialGradient(x, y, 0, x, y, r);
+    rg.addColorStop(0, C.bubble);
+    rg.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = rg;
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.fill();
   }
-  const rg = g.createRadialGradient(W / 2, H * 0.45, Math.min(W, H) * 0.3, W / 2, H * 0.45, Math.max(W, H) * 0.8);
-  rg.addColorStop(0, 'rgba(0,0,0,0)');
-  rg.addColorStop(1, C.vignette);
-  g.fillStyle = rg;
-  g.fillRect(0, 0, W, H);
+  // редкие диагональные полоски
+  g.save();
+  g.globalAlpha = 0.06;
+  g.strokeStyle = '#FFFFFF';
+  g.lineWidth = 14;
+  for (let x = -H; x < W; x += 46) {
+    g.beginPath();
+    g.moveTo(x, H);
+    g.lineTo(x + H, 0);
+    g.stroke();
+  }
+  g.restore();
   bgCache = { W, H, c };
   return c;
 }
 
-function drawPeg(g, x, y, r) {
-  g.fillStyle = C.pegShadow;
+// Пустое отверстие под гвоздик
+function drawHole(g, x, y, r) {
+  g.fillStyle = C.holeRim;
   g.beginPath();
-  g.ellipse(x + r * 0.25, y + r * 0.45, r * 1.05, r * 0.85, 0, 0, Math.PI * 2);
+  g.arc(x, y + 1, r * 1.15, 0, Math.PI * 2);
   g.fill();
-  const grd = g.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r);
-  grd.addColorStop(0, C.pegLight);
-  grd.addColorStop(0.55, C.pegMid);
-  grd.addColorStop(1, C.pegDark);
-  g.fillStyle = grd;
-  g.strokeStyle = C.pegRim;
-  g.lineWidth = 1.2;
+  const hg = g.createRadialGradient(x, y - r * 0.4, r * 0.1, x, y, r);
+  hg.addColorStop(0, C.holeDeep);
+  hg.addColorStop(1, C.hole);
+  g.fillStyle = hg;
   g.beginPath();
   g.arc(x, y, r, 0, Math.PI * 2);
   g.fill();
-  g.stroke();
-  g.fillStyle = 'rgba(255,255,255,0.75)';
-  g.beginPath();
-  g.arc(x - r * 0.35, y - r * 0.38, r * 0.22, 0, Math.PI * 2);
-  g.fill();
+}
+
+// Гвоздик с крупной шляпкой цвета верёвки
+function drawCap(ctx, x, y, r, colorIdx) {
+  const wool = colorIdx === undefined ? null : CFG.wool[colorIdx];
+  ctx.fillStyle = C.pegShadow;
+  ctx.beginPath();
+  ctx.ellipse(x + r * 0.15, y + r * 0.35, r * 1.05, r * 0.95, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // белое кольцо
+  const og = ctx.createLinearGradient(0, y - r, 0, y + r);
+  og.addColorStop(0, C.capTop);
+  og.addColorStop(1, C.capBottom);
+  ctx.fillStyle = og;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+  // цветная сердцевина
+  const ir = r * 0.62;
+  const ig = ctx.createRadialGradient(x - ir * 0.35, y - ir * 0.4, ir * 0.1, x, y, ir);
+  ig.addColorStop(0, wool ? wool.light : C.pegLight);
+  ig.addColorStop(0.6, wool ? wool.main : C.pegMid);
+  ig.addColorStop(1, wool ? wool.dark : C.pegDark);
+  ctx.fillStyle = ig;
+  ctx.beginPath();
+  ctx.arc(x, y, ir, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  ctx.beginPath();
+  ctx.ellipse(x - ir * 0.32, y - ir * 0.4, ir * 0.32, ir * 0.2, -0.5, 0, Math.PI * 2);
+  ctx.fill();
 }
 
 let boardCache = null;
@@ -253,75 +289,36 @@ function board(L, level) {
   const fy = L.by - f;
   const fw = L.bw + f * 2;
   const fh = L.bh + f * 2;
-  // тень доски
+  // «толщина» доски снизу и тень
   g.save();
   g.shadowColor = C.boardShadow;
-  g.shadowBlur = 22;
-  g.shadowOffsetY = 10;
-  g.fillStyle = C.frameDark;
-  rrect(g, fx, fy, fw, fh, 20);
+  g.shadowBlur = 26;
+  g.shadowOffsetY = 12;
+  g.fillStyle = C.boardSide;
+  rrect(g, fx, fy + 6, fw, fh, 26);
   g.fill();
   g.restore();
-  // рамка
+  // лицевая сторона
   const fg = g.createLinearGradient(0, fy, 0, fy + fh);
-  fg.addColorStop(0, C.frameLight);
-  fg.addColorStop(1, C.frameDark);
+  fg.addColorStop(0, C.boardTop);
+  fg.addColorStop(1, C.board);
   g.fillStyle = fg;
-  rrect(g, fx, fy, fw, fh, 20);
+  rrect(g, fx, fy, fw, fh, 26);
   g.fill();
-  // панель
-  const pg = g.createLinearGradient(L.bx, L.by, L.bx + L.bw, L.by + L.bh);
-  pg.addColorStop(0, C.boardLight);
-  pg.addColorStop(1, C.board);
-  g.fillStyle = pg;
-  rrect(g, L.bx, L.by, L.bw, L.bh, 13);
-  g.fill();
-  // волокна дерева
-  g.save();
-  rrect(g, L.bx, L.by, L.bw, L.bh, 13);
-  g.clip();
-  const rng = makeRng(level.n * 31 + 7);
-  for (let i = 0; i < 26; i++) {
-    const y = L.by + rng() * L.bh;
-    const amp = 2 + rng() * 6;
-    g.strokeStyle = rng() < 0.5 ? C.grain : C.grainLight;
-    g.globalAlpha = 0.35 + rng() * 0.45;
-    g.lineWidth = 0.8 + rng() * 1.6;
-    g.beginPath();
-    g.moveTo(L.bx - 5, y);
-    g.bezierCurveTo(L.bx + L.bw * 0.3, y - amp, L.bx + L.bw * 0.65, y + amp, L.bx + L.bw + 5, y + (rng() - 0.5) * 6);
-    g.stroke();
-  }
-  // пара сучков
-  for (let i = 0; i < 2; i++) {
-    const kx = L.bx + L.bw * (0.2 + rng() * 0.6);
-    const ky = L.by + L.bh * (0.15 + rng() * 0.7);
-    g.globalAlpha = 0.5;
-    g.strokeStyle = C.grain;
-    for (let k = 0; k < 3; k++) {
-      g.lineWidth = 1.2;
-      g.beginPath();
-      g.ellipse(kx, ky, 9 + k * 5, 3.5 + k * 2.5, 0, 0, Math.PI * 2);
-      g.stroke();
-    }
-  }
-  g.globalAlpha = 1;
-  // внутренняя тень у верхнего края панели
-  const ig = g.createLinearGradient(0, L.by, 0, L.by + 18);
-  ig.addColorStop(0, C.innerShadow);
-  ig.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = ig;
-  g.fillRect(L.bx, L.by, L.bw, 18);
-  g.restore();
-  // гвоздики
-  const r = Math.max(4, L.ropeW * 0.4);
+  // светлая кромка
+  g.strokeStyle = C.boardEdgeLight;
+  g.lineWidth = 2;
+  rrect(g, fx + 1.5, fy + 1.5, fw - 3, fh - 3, 25);
+  g.stroke();
+  // отверстия
+  const r = Math.max(3, L.ropeW * 0.3);
   for (let cc = 0; cc < level.cols; cc++) {
     for (let rr = 0; rr < level.rows; rr++) {
       const [x, y] = L.peg(cc, rr);
-      drawPeg(g, x, y, r);
+      drawHole(g, x, y, r);
     }
   }
-  boardCache = { key, c, x: x0, y: y0, w, h, pegR: r };
+  boardCache = { key, c, x: x0, y: y0, w, h, capR: Math.max(6, L.ropeW * 0.66) };
   return boardCache;
 }
 
@@ -439,29 +436,29 @@ function drawWell(ctx, x, y, r, danger) {
   ctx.stroke();
 }
 
-function roundButton(ctx, x, y, r, pressed) {
-  ctx.fillStyle = C.btnShadow;
+function roundButton(ctx, x, y, r, pressed, col = null) {
+  ctx.fillStyle = col ? col[2] : C.btnShadow;
   ctx.beginPath();
-  ctx.arc(x, y + 3, r, 0, Math.PI * 2);
+  ctx.arc(x, y + 4, r, 0, Math.PI * 2);
   ctx.fill();
   const g = ctx.createLinearGradient(0, y - r, 0, y + r);
-  g.addColorStop(0, C.btnTop);
-  g.addColorStop(1, C.btnBottom);
+  g.addColorStop(0, col ? col[0] : C.btnTop);
+  g.addColorStop(1, col ? col[1] : C.btnBottom);
   ctx.fillStyle = g;
-  ctx.strokeStyle = C.btnRim;
-  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = col ? 'rgba(255,255,255,0.6)' : C.btnRim;
+  ctx.lineWidth = col ? 2 : 1.5;
   ctx.beginPath();
   ctx.arc(x, y + (pressed ? 2 : 0), r, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 }
 
-function icon(ctx, key, x, y, s = 1) {
+function icon(ctx, key, x, y, s = 1, color = C.icon) {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(s, s);
-  ctx.strokeStyle = C.icon;
-  ctx.fillStyle = C.icon;
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
   ctx.lineWidth = 2.6;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
@@ -500,6 +497,50 @@ function icon(ctx, key, x, y, s = 1) {
     ctx.moveTo(3.5, 3.5);
     ctx.lineTo(-7, -11);
     ctx.stroke();
+  } else if (key === 'sound' || key === 'mute') {
+    ctx.beginPath();
+    ctx.moveTo(-9, -3);
+    ctx.lineTo(-5, -3);
+    ctx.lineTo(0, -8);
+    ctx.lineTo(0, 8);
+    ctx.lineTo(-5, 3);
+    ctx.lineTo(-9, 3);
+    ctx.closePath();
+    ctx.fill();
+    ctx.lineWidth = 2;
+    if (key === 'sound') {
+      ctx.beginPath();
+      ctx.arc(1, 0, 5, -0.9, 0.9);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(1, 0, 9, -0.9, 0.9);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(4, -4);
+      ctx.lineTo(11, 4);
+      ctx.moveTo(11, -4);
+      ctx.lineTo(4, 4);
+      ctx.stroke();
+    }
+  } else if (key === 'vibro' || key === 'novibro') {
+    ctx.lineWidth = 2;
+    rrect(ctx, -4.5, -8, 9, 16, 2.5);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-8, -4);
+    ctx.lineTo(-8, 4);
+    ctx.moveTo(8, -4);
+    ctx.lineTo(8, 4);
+    ctx.stroke();
+    if (key === 'novibro') {
+      ctx.strokeStyle = C.danger;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(-10, 10);
+      ctx.lineTo(10, -10);
+      ctx.stroke();
+    }
   } else if (key === 'restart') {
     ctx.beginPath();
     ctx.arc(0, 0, 8, -Math.PI * 0.35, Math.PI * 1.45);
@@ -546,8 +587,8 @@ function drawBoosters(ctx, S, L, now) {
       ctx.arc(b.x, b.y, b.r + 6 + p * 2, 0, Math.PI * 2);
       ctx.stroke();
     }
-    roundButton(ctx, b.x, b.y, b.r, active);
-    icon(ctx, b.key, b.x, b.y + (active ? 2 : 0), 1.05);
+    roundButton(ctx, b.x, b.y, b.r, active, C.boosterColors[b.key]);
+    icon(ctx, b.key, b.x, b.y + (active ? 2 : 0), 1.1, '#FFFFFF');
     badge(ctx, b.x + b.r * 0.78, b.y - b.r * 0.78, String(count), count > 0 ? C.badge : C.badgeEmpty);
     ctx.globalAlpha = 1;
     ctx.fillStyle = C.textSoft;
@@ -685,8 +726,8 @@ export function draw(ctx, S, L, now) {
   rrect(ctx, 14, CFG.hudH / 2 - 13, lw, 34, 17);
   ctx.fill();
   const pg = ctx.createLinearGradient(0, CFG.hudH / 2 - 16, 0, CFG.hudH / 2 + 18);
-  pg.addColorStop(0, C.frameLight);
-  pg.addColorStop(1, C.frameDark);
+  pg.addColorStop(0, C.pillTop);
+  pg.addColorStop(1, C.pillBottom);
   ctx.fillStyle = pg;
   rrect(ctx, 14, CFG.hudH / 2 - 16, lw, 34, 17);
   ctx.fill();
@@ -696,18 +737,10 @@ export function draw(ctx, S, L, now) {
   ctx.fillText(label, 28, CFG.hudH / 2 + 1);
   roundButton(ctx, L.restart.x, L.restart.y, L.restart.r, false);
   icon(ctx, 'restart', L.restart.x, L.restart.y, 0.95);
-  if (S.cutMode) {
-    ctx.font = `700 14px ${FONT}`;
-    const t = 'Выбери верёвку';
-    const tw = ctx.measureText(t).width + 24;
-    const cx = (14 + lw + L.restart.x - L.restart.r) / 2;
-    ctx.fillStyle = C.accent;
-    rrect(ctx, cx - tw / 2, CFG.hudH / 2 - 11, tw, 26, 13);
-    ctx.fill();
-    ctx.fillStyle = '#FFFFFF';
-    ctx.textAlign = 'center';
-    ctx.fillText(t, cx, CFG.hudH / 2 + 2);
-  }
+  roundButton(ctx, L.soundBtn.x, L.soundBtn.y, L.soundBtn.r, false);
+  icon(ctx, S.settings.sound ? 'sound' : 'mute', L.soundBtn.x, L.soundBtn.y, 0.85);
+  roundButton(ctx, L.vibroBtn.x, L.vibroBtn.y, L.vibroBtn.r, false);
+  icon(ctx, S.settings.vibro ? 'vibro' : 'novibro', L.vibroBtn.x, L.vibroBtn.y, 0.85);
 
   // Катушки
   L.slots.forEach((pos, i) => {
@@ -790,8 +823,8 @@ export function draw(ctx, S, L, now) {
       else S.highlights.delete(rope.id);
     }
     drawRope(ctx, pts, rope.color, L.ropeW, { glow });
-    // шляпки гвоздиков поверх своей верёвки
-    for (const p of pts) drawPeg(ctx, p[0], p[1], B.pegR);
+    // шляпки гвоздиков цвета верёвки поверх неё
+    for (const p of pts) drawCap(ctx, p[0], p[1], B.capR, rope.color);
   }
 
   // Летящие верёвки и клубки
@@ -808,6 +841,22 @@ export function draw(ctx, S, L, now) {
   drawParticles(ctx, S, now);
 
   drawBoosters(ctx, S, L, now);
+  if (S.cutMode) {
+    ctx.font = `700 14px ${FONT}`;
+    const t = 'Выбери верёвку, чтобы разрезать';
+    const tw = ctx.measureText(t).width + 26;
+    const cy = L.by - CFG.boardFrame;
+    ctx.fillStyle = C.btnShadow;
+    rrect(ctx, L.W / 2 - tw / 2, cy - 13 + 3, tw, 28, 14);
+    ctx.fill();
+    ctx.fillStyle = C.accent;
+    rrect(ctx, L.W / 2 - tw / 2, cy - 13, tw, 28, 14);
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(t, L.W / 2, cy + 1);
+  }
 
   if (S.won) drawWin(ctx, S, L, now);
   if (S.lost) drawLose(ctx, S, L, now);

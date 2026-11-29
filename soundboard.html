@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Узелки — пульт звуков</title>
+    <style>
+      body { margin: 0; padding: 20px; font-family: system-ui, -apple-system, sans-serif; background: #F8EFE2; color: #5A3E28; }
+      h1 { font-size: 20px; margin: 0 0 4px; }
+      p { margin: 0 0 16px; color: #8A6845; font-size: 14px; }
+      .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+      button { text-align: left; padding: 12px 14px; border-radius: 14px; border: 1.5px solid #C9A577; background: #FFFAF0; color: inherit; font: inherit; cursor: pointer; }
+      button:active { transform: translateY(1px); background: #F1E1C6; }
+      b { display: block; font-size: 15px; }
+      span { font-size: 13px; color: #8A6845; }
+      code { font-size: 12px; color: #B07E47; }
+    </style>
+  </head>
+  <body>
+    <h1>Пульт звуков</h1>
+    <p>Нажимай и слушай. Напиши, какой звук не нравится и что не так (громко, резко, скучно, «пищит»), — поменяю по одному.</p>
+    <div class="grid" id="grid"></div>
+    <script type="module">
+      import { SOUNDS, playSound, unlockAudio } from '/src/sound.js';
+      const grid = document.getElementById('grid');
+      for (const [key, s] of Object.entries(SOUNDS)) {
+        const b = document.createElement('button');
+        b.innerHTML = `<b>${s.title}</b><span>${s.desc}</span><br><code>${key}</code>`;
+        b.addEventListener('click', () => {
+          unlockAudio();
+          playSound({ sound: true }, key);
+        });
+        grid.appendChild(b);
+      }
+    </script>
+  </body>
+</html>

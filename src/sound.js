@@ -1,0 +1,236 @@
+// Звук (синтез через Web Audio, без файлов) и вибрация.
+import { CFG } from './config.js';
+
+// ---------- Настройки ----------
+
+export function loadSettings(storage) {
+  const s = { sound: true, vibro: true };
+  try {
+    const saved = JSON.parse(storage.getItem(CFG.settingsKey) || 'null');
+    if (saved) {
+      if (typeof saved.sound === 'boolean') s.sound = saved.sound;
+      if (typeof saved.vibro === 'boolean') s.vibro = saved.vibro;
+    }
+  } catch {
+    // битое сохранение — настройки по умолчанию
+  }
+  return s;
+}
+
+export function saveSettings(storage, s) {
+  storage.setItem(CFG.settingsKey, JSON.stringify(s));
+}
+
+// ---------- Вибрация ----------
+
+export const VIBRO = {
+  pop: 12,
+  blocked: [25],
+  denied: [40, 40, 40],
+  spoolDone: [18, 40, 18],
+  win: [40, 60, 40, 60, 90],
+  lose: [160],
+  click: 8,
+};
+
+export function vibrate(settings, name, nav = typeof navigator !== 'undefined' ? navigator : null) {
+  if (!settings.vibro || !nav || typeof nav.vibrate !== 'function') return false;
+  // до первого касания браузер всё равно запретит вибрацию — не вызываем
+  if (nav.userActivation && !nav.userActivation.hasBeenActive) return false;
+  const p = VIBRO[name];
+  if (p === undefined) return false;
+  try {
+    return nav.vibrate(p) !== false;
+  } catch {
+    return false;
+  }
+}
+
+// ---------- Синтез ----------
+
+let ac = null;
+let master = null;
+let noiseBuf = null;
+
+function ctx() {
+  if (ac) return ac;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return null;
+  ac = new AC();
+  const comp = ac.createDynamicsCompressor();
+  comp.threshold.value = -14;
+  comp.ratio.value = 4;
+  master = ac.createGain();
+  master.gain.value = CFG.sound.volume;
+  master.connect(comp).connect(ac.destination);
+  noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+  const d = noiseBuf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  return ac;
+}
+
+// Браузеры разрешают звук только после жеста пользователя — вызывать из обработчика тапа
+export function unlockAudio() {
+  const a = ctx();
+  if (a && a.state === 'suspended') a.resume();
+}
+
+function env(g, t, peak, attack, decay) {
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(peak, t + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay);
+}
+
+function tone({ type = 'sine', f0, f1 = f0, t = 0, dur = 0.1, peak = 0.2, attack = 0.005, filter = null }) {
+  const a = ac;
+  const st = a.currentTime + t;
+  const o = a.createOscillator();
+  o.type = type;
+  o.frequency.setValueAtTime(f0, st);
+  if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, st + dur);
+  const g = a.createGain();
+  env(g, st, peak, attack, dur);
+  let node = o;
+  if (filter) {
+    const fl = a.createBiquadFilter();
+    fl.type = filter.type;
+    fl.frequency.value = filter.f;
+    node = node.connect(fl);
+  }
+  node.connect(g).connect(master);
+  o.start(st);
+  o.stop(st + attack + dur + 0.05);
+}
+
+function noise({ t = 0, dur = 0.1, peak = 0.2, attack = 0.004, type = 'bandpass', f0 = 1000, f1 = f0, q = 1 }) {
+  const a = ac;
+  const st = a.currentTime + t;
+  const src = a.createBufferSource();
+  src.buffer = noiseBuf;
+  const fl = a.createBiquadFilter();
+  fl.type = type;
+  fl.Q.value = q;
+  fl.frequency.setValueAtTime(f0, st);
+  if (f1 !== f0) fl.frequency.exponentialRampToValueAtTime(f1, st + dur);
+  const g = a.createGain();
+  env(g, st, peak, attack, dur);
+  src.connect(fl).connect(g).connect(master);
+  src.start(st, Math.random() * 0.5);
+  src.stop(st + attack + dur + 0.05);
+}
+
+const jitter = (k = 0.06) => 1 + (Math.random() * 2 - 1) * k;
+
+// Каждый звук — короткое описание словами, чтобы его было удобно обсуждать
+export const SOUNDS = {
+  pop: {
+    title: 'Верёвка слетает',
+    desc: 'вжух шумом сверху вниз + щипок струны',
+    play() {
+      const j = jitter();
+      noise({ dur: 0.2, peak: 0.32, type: 'bandpass', f0: 2400 * j, f1: 450 * j, q: 1.3 });
+      tone({ type: 'triangle', f0: 540 * j, f1: 270 * j, dur: 0.12, peak: 0.14 });
+    },
+  },
+  wind: {
+    title: 'Намотка на катушку',
+    desc: 'короткий мягкий «дзынь» вверх',
+    play() {
+      const j = jitter(0.04);
+      tone({ f0: 880 * j, f1: 1320 * j, dur: 0.09, peak: 0.09 });
+      noise({ dur: 0.05, peak: 0.05, type: 'highpass', f0: 3500 });
+    },
+  },
+  drop: {
+    title: 'Клубок в буфер',
+    desc: 'глухой «плюх»',
+    play() {
+      tone({ f0: 320 * jitter(), f1: 170, dur: 0.12, peak: 0.26 });
+      noise({ dur: 0.06, peak: 0.12, type: 'lowpass', f0: 1200 });
+    },
+  },
+  blocked: {
+    title: 'Верёвка придавлена',
+    desc: 'деревянный «тук»',
+    play() {
+      tone({ f0: 150, f1: 95, dur: 0.12, peak: 0.38 });
+      noise({ dur: 0.03, peak: 0.18, type: 'lowpass', f0: 900 });
+    },
+  },
+  denied: {
+    title: 'Буфер полон',
+    desc: 'два низких гудка',
+    play() {
+      for (const t of [0, 0.11]) tone({ type: 'square', f0: 110, dur: 0.07, peak: 0.1, t, filter: { type: 'lowpass', f: 600 } });
+    },
+  },
+  spoolDone: {
+    title: 'Катушка заполнена',
+    desc: 'два звонких тона (квинта)',
+    play() {
+      tone({ type: 'triangle', f0: 660, dur: 0.25, peak: 0.17 });
+      tone({ type: 'triangle', f0: 990, dur: 0.3, peak: 0.17, t: 0.07 });
+      tone({ f0: 1980, dur: 0.25, peak: 0.04, t: 0.07 });
+    },
+  },
+  win: {
+    title: 'Победа',
+    desc: 'арпеджио до-ми-соль-до',
+    play() {
+      [523, 659, 784, 1047].forEach((f, i) => {
+        tone({ type: 'triangle', f0: f, dur: i === 3 ? 0.6 : 0.22, peak: 0.18, t: i * 0.1 });
+        tone({ f0: f * 2, dur: 0.2, peak: 0.03, t: i * 0.1 });
+      });
+    },
+  },
+  lose: {
+    title: 'Проигрыш',
+    desc: 'три тона вниз',
+    play() {
+      [392, 330, 262].forEach((f, i) => tone({ f0: f, dur: 0.32, peak: 0.15, t: i * 0.18 }));
+    },
+  },
+  click: {
+    title: 'Кнопка',
+    desc: 'тихий щелчок',
+    play() {
+      tone({ f0: 1200, f1: 900, dur: 0.03, peak: 0.09 });
+    },
+  },
+  undo: {
+    title: 'Отмена хода',
+    desc: 'свист вниз',
+    play() {
+      tone({ f0: 720, f1: 380, dur: 0.14, peak: 0.15 });
+    },
+  },
+  slot: {
+    title: '+1 место',
+    desc: 'свист вверх с искоркой',
+    play() {
+      tone({ f0: 480, f1: 960, dur: 0.14, peak: 0.15 });
+      tone({ type: 'triangle', f0: 1760, dur: 0.12, peak: 0.05, t: 0.1 });
+    },
+  },
+  snip: {
+    title: 'Ножницы режут',
+    desc: '«чик-чик» высоким шумом',
+    play() {
+      for (const t of [0, 0.07]) noise({ dur: 0.035, peak: 0.28, type: 'highpass', f0: 4200, t });
+    },
+  },
+};
+
+export function playSound(settings, name) {
+  if (!settings.sound) return;
+  const s = SOUNDS[name];
+  if (!s || !ctx()) return;
+  if (ac.state === 'suspended') ac.resume();
+  s.play();
+}
+
+// Звук + вибрация одним вызовом
+export function feedback(settings, name) {
+  playSound(settings, name);
+  vibrate(settings, name);
+}
