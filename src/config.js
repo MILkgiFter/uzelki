@@ -5,7 +5,7 @@ export const CFG = {
   sound: {
     volume: 0.8,
     // какой вариант звука играет в игре (варианты лежат в SOUNDS, сравниваются в /soundboard.html)
-    use: { spoolDone: 'spoolDone' },
+    use: { spoolDone: 'spoolDoneC' },
   },
 
   // Раскладка экрана (в CSS-пикселях)
