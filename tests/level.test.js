@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   segmentsTouch, ropesCross, buildCrossings, blockersOf, canRemove,
-  generateLevel, isSolvable, countCrossings,
+  generateLevel, solve, countCrossings, levelParams,
 } from '../src/level.js';
 
 describe('пересечения', () => {
@@ -51,8 +51,25 @@ describe('блокировка', () => {
 describe('генератор', () => {
   const levels = Array.from({ length: 40 }, (_, i) => generateLevel(i + 1));
 
-  it('каждый из 40 уровней решаем', () => {
-    for (const l of levels) expect(isSolvable(l), 'уровень ' + l.n).toBe(true);
+  it('каждый из 40 уровней решаем с катушками и буфером', () => {
+    for (const l of levels) expect(solve(l), 'уровень ' + l.n).not.toBeNull();
+  });
+  it('каждого цвета ровно столько верёвок, сколько влезает в его катушки', () => {
+    for (const l of levels) {
+      const ropes = {};
+      for (const r of l.ropes) ropes[r.color] = (ropes[r.color] || 0) + 1;
+      const spools = {};
+      for (const c of l.queue) spools[c] = (spools[c] || 0) + 3;
+      expect(ropes, 'уровень ' + l.n).toEqual(spools);
+    }
+  });
+  it('параметры уровня соблюдены', () => {
+    for (const l of levels) {
+      const p = levelParams(l.n);
+      expect(l.ropes.length).toBe(p.ropes);
+      expect(l.queue.length).toBe(p.spools);
+      expect(l.slots).toBeLessThanOrEqual(l.queue.length);
+    }
   });
   it('в каждом уровне есть хотя бы одно пересечение', () => {
     for (const l of levels) expect(countCrossings(l.ropes), 'уровень ' + l.n).toBeGreaterThan(0);

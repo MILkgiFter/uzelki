@@ -1,5 +1,6 @@
 // Модель уровня: гвоздики, верёвки, пересечения, генератор. Без DOM и Canvas.
 import { CFG } from './config.js';
+import { SPOOL_CAP, createBank, cloneBank, placeInstant, bankDone, canPlace } from './spools.js';
 
 // Детерминированный ГПСЧ (mulberry32)
 export function makeRng(seed) {
@@ -80,13 +81,16 @@ export function canRemove(level, crossings, removed, ropeId) {
 
 // Параметры сложности для уровня n (с 1)
 export function levelParams(n) {
-  const ropes = n === 1 ? 2 : n === 2 ? 3 : Math.min(3 + Math.floor((n - 1) * 0.5), 13);
-  const cols = n <= 3 ? 4 : n <= 10 ? 5 : 6;
+  const L = CFG.levels;
+  const spools = n === 1 ? 1 : n <= 3 ? 2 : Math.min(2 + Math.floor((n - 2) / L.spoolEvery), L.maxSpools);
+  const ropes = spools * SPOOL_CAP;
+  const colors = Math.min(spools, n <= 3 ? spools : 2 + Math.floor(n / L.colorEvery), L.maxColors);
+  const slots = Math.min(spools, L.slots);
+  const cols = ropes <= 3 ? 4 : ropes <= 9 ? 5 : ropes <= 15 ? 6 : 7;
   const rows = cols + (n <= 3 ? 1 : 2);
-  const colors = Math.min(2 + Math.floor((n + 1) / 3), CFG.wool.length);
-  const maxPts = n <= 2 ? 2 : n <= 6 ? 3 : 4;
+  const maxPts = n <= 2 ? 2 : ropes > 15 ? 3 : n <= 6 ? 3 : 4;
   const crossTarget = Math.max(1, Math.round(ropes * (0.7 + Math.min(n, 20) * 0.04)));
-  return { ropes, cols, rows, colors, maxPts, crossTarget };
+  return { ropes, spools, colors, slots, bufferCap: L.bufferCap, cols, rows, maxPts, crossTarget };
 }
 
 function gcd(a, b) {
@@ -142,10 +146,94 @@ function buildRope(rng, p, used, id) {
   return { id, pts, z: id, color: 0 };
 }
 
-// Уровень решаем по построению: верёвки кладутся снизу вверх, снимать можно сверху вниз.
+function shuffle(rng, arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+// Раскрасить верёвки тройками и собрать очередь катушек
+function paint(rng, ropes, p) {
+  const palette = shuffle(rng, CFG.wool.map((_, i) => i)).slice(0, p.colors);
+  const tasks = [];
+  for (let i = 0; i < p.spools; i++) tasks.push(palette[i % palette.length]);
+  const ropeColors = shuffle(rng, tasks.flatMap((c) => Array(SPOOL_CAP).fill(c)));
+  ropes.forEach((r, i) => (r.color = ropeColors[i]));
+  return shuffle(rng, [...tasks]);
+}
+
+// Укладка: верёвки кладутся снизу вверх. Потом подбираются цвета и очередь катушек,
+// при которых уровень проходим с буфером (проверяет солвер).
 export function generateLevel(n) {
   const p = levelParams(n);
   const rng = makeRng(n * 7919 + 13);
+  const target = lossTarget(n);
+  let best = null;
+  let bestDiff = Infinity;
+  let found = 0;
+  for (let a = 0; a < CFG.gen.attempts && found < CFG.gen.candidates; a++) {
+    const ropes = layRopes(rng, p);
+    for (let k = 0; k < CFG.gen.paintAttempts && found < CFG.gen.candidates; k++) {
+      const queue = paint(rng, ropes, p);
+      const level = finish(n, p, ropes, queue);
+      if (!solve(level)) continue;
+      found++;
+      const diff = Math.abs(randomLossRate(level, rng, CFG.gen.simTrials) - target);
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        best = level;
+      }
+      if (diff <= CFG.gen.lossTolerance) return best;
+    }
+  }
+  if (best) return best;
+  throw new Error('Не удалось сгенерировать уровень ' + n);
+}
+
+// Желаемая доля проигрышей при случайных тапах (мера сложности)
+export function lossTarget(n) {
+  const d = CFG.difficulty;
+  if (n <= d.easyUntil) return 0;
+  if (n % 10 === 0) return d.hard;
+  return Math.min(d.max, d.base + (n - d.easyUntil - 1) * d.step);
+}
+
+// Сколько раз из trials случайные тапы заводят в тупик
+export function randomLossRate(level, rng, trials) {
+  const crossings = buildCrossings(level.ropes);
+  let lose = 0;
+  for (let t = 0; t < trials; t++) {
+    const b = createBank(level.queue, level.slots, level.bufferCap);
+    const removed = new Set();
+    while (removed.size < level.ropes.length) {
+      const free = level.ropes.filter((r) => canRemove(level, crossings, removed, r.id) && canPlace(b, r.color));
+      if (!free.length) {
+        lose++;
+        break;
+      }
+      const r = free[Math.floor(rng() * free.length)];
+      placeInstant(b, r.color);
+      removed.add(r.id);
+    }
+  }
+  return lose / trials;
+}
+
+function finish(n, p, ropes, queue) {
+  return {
+    n,
+    cols: p.cols,
+    rows: p.rows,
+    ropes: ropes.map((r) => ({ ...r })),
+    queue,
+    slots: p.slots,
+    bufferCap: p.bufferCap,
+  };
+}
+
+function layRopes(rng, p) {
   let best = null;
   let bestScore = Infinity;
   for (let a = 0; a < CFG.gen.attempts; a++) {
@@ -167,31 +255,43 @@ export function generateLevel(n) {
       if (score === 0) break;
     }
   }
-  // Цвета: перемешанные по кругу, чтобы все цвета уровня встречались
-  const palette = [];
-  for (let i = 0; i < p.colors; i++) palette.push(i);
-  for (let i = palette.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [palette[i], palette[j]] = [palette[j], palette[i]];
-  }
-  best.forEach((r, i) => (r.color = palette[i % palette.length]));
-  const colors = [...new Set(best.map((r) => r.color))].sort((x, y) => x - y);
-  return { n, cols: p.cols, rows: p.rows, ropes: best, colors };
+  if (!best) throw new Error('Не удалось уложить верёвки');
+  return best;
 }
 
-// Жадно снимает всё, что можно; true — если доска очищается
-export function isSolvable(level) {
+// Поиск в глубину по порядку снятия с учётом катушек и буфера.
+// Возвращает порядок id верёвок (решение) или null.
+export function solve(level) {
   const crossings = buildCrossings(level.ropes);
-  const removed = new Set();
-  let progress = true;
-  while (progress) {
-    progress = false;
-    for (const r of level.ropes) {
-      if (canRemove(level, crossings, removed, r.id)) {
-        removed.add(r.id);
-        progress = true;
-      }
+  const N = level.ropes.length;
+  const full = (1 << N) - 1;
+  const seen = new Set();
+  const key = (mask, b) =>
+    mask + '|' + b.qi + '|' +
+    b.slots.map((s) => (s ? s.color + ':' + s.filled : '-')).join(',') + '|' +
+    b.buffer.map((x) => (x ? x.color : '-')).sort().join('');
+
+  function dfs(mask, b, path) {
+    if (mask === full) return bankDone(b) ? path : null;
+    const k = key(mask, b);
+    if (seen.has(k) || seen.size > CFG.levels.solverBudget) return null;
+    seen.add(k);
+    const removed = new Set();
+    for (let i = 0; i < N; i++) if (mask & (1 << i)) removed.add(i);
+    const free = level.ropes.filter((r) => canRemove(level, crossings, removed, r.id));
+    // сначала пробуем то, что сразу ложится на катушку
+    free.sort((x, y) => Number(spoolOpen(b, y.color)) - Number(spoolOpen(b, x.color)));
+    for (const r of free) {
+      const nb = cloneBank(b);
+      if (!placeInstant(nb, r.color)) continue;
+      const res = dfs(mask | (1 << r.id), nb, [...path, r.id]);
+      if (res) return res;
     }
+    return null;
   }
-  return removed.size === level.ropes.length;
+  return dfs(0, createBank(level.queue, level.slots, level.bufferCap), []);
+}
+
+function spoolOpen(b, color) {
+  return b.slots.some((s) => s && !s.full && s.color === color && s.reserved < SPOOL_CAP);
 }

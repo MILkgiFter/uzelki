@@ -4,8 +4,16 @@ export const CFG = {
 
   // Раскладка экрана (в CSS-пикселях)
   hudH: 56,
-  spoolAreaH: 100,
+  spoolAreaH: 96,
+  bufferAreaH: 50,
+  spoolGap: 92,
+  bufferGap: 46,
+  bufferSlotR: 17,
+  spoolLeaveMs: 320,
+  spoolEnterMs: 280,
+  coilFlyMs: 300,
   boardPad: 18,
+  boardTopGap: 10, // доска прижата к буферу, снизу место под бустеры
   maxCell: 92,
 
   // Верёвки
@@ -36,6 +44,29 @@ export const CFG = {
   // Генерация уровней
   gen: {
     attempts: 40,
+    paintAttempts: 12,
+    candidates: 12, // сколько решаемых вариантов сравнить по сложности
+    simTrials: 60, // случайных прогонов на оценку сложности
+    lossTolerance: 0.07,
+  },
+
+  // Сложность = доля проигрышей при случайных тапах. Человек играет лучше случайного.
+  difficulty: {
+    easyUntil: 3, // первые уровни без шанса проиграть
+    base: 0.12,
+    step: 0.03,
+    max: 0.6,
+    hard: 0.8, // каждый 10-й уровень
+  },
+
+  levels: {
+    maxSpools: 7, // максимум катушек на уровень (по 3 верёвки)
+    spoolEvery: 2, // +1 катушка каждые N уровней
+    maxColors: 6,
+    colorEvery: 4, // +1 цвет каждые N уровней
+    slots: 2, // сколько катушек активно одновременно
+    bufferCap: 5,
+    solverBudget: 40000, // предел состояний солвера на одну попытку
   },
 
   colors: {
@@ -51,6 +82,9 @@ export const CFG = {
     button: '#FFF7EA',
     spoolWood: '#A87A45',
     spoolCore: '#C9A574',
+    bufferSlot: '#E6D6BC',
+    bufferEdge: '#C4A77E',
+    danger: '#D9443F',
     shadow: 'rgba(70, 40, 15, 0.38)',
     highlight: 'rgba(255, 255, 255, 0.9)',
     overlay: 'rgba(60, 40, 25, 0.55)',
