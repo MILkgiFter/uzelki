@@ -14,6 +14,9 @@ export const CFG = {
   coilFlyMs: 300,
   boardPad: 18,
   boardTopGap: 10, // доска прижата к буферу, снизу место под бустеры
+  boosterBarH: 92,
+  boosterGap: 96,
+  boosterR: 27,
   maxCell: 92,
 
   // Верёвки
@@ -50,6 +53,12 @@ export const CFG = {
     lossTolerance: 0.07,
   },
 
+  boosters: {
+    saveKey: 'uzelki.boosters',
+    start: { undo: 3, slot: 2, scissors: 2 }, // стартовый запас (пополнение — на этапе 3: реклама/магазин)
+    maxExtraSlots: 2, // сколько раз за уровень можно добавить место в буфер
+  },
+
   // Сложность = доля проигрышей при случайных тапах. Человек играет лучше случайного.
   difficulty: {
     easyUntil: 3, // первые уровни без шанса проиграть
@@ -69,25 +78,52 @@ export const CFG = {
     solverBudget: 40000, // предел состояний солвера на одну попытку
   },
 
+  boardFrame: 12,
+
   colors: {
-    bg: '#F4EBDD',
-    board: '#E3C08D',
-    boardEdge: '#B9894F',
-    grain: '#D4AC74',
-    pegLight: '#F5D27A',
-    pegDark: '#B8862B',
-    pegRim: '#8C6420',
+    bgTop: '#F8EFE2',
+    bgBottom: '#EBD9BE',
+    knit: 'rgba(170, 125, 80, 0.07)',
+    vignette: 'rgba(120, 80, 40, 0.16)',
+    board: '#DDB47C',
+    boardLight: '#EFD2A2',
+    frameLight: '#B9824B',
+    frameDark: '#8E5C2E',
+    boardShadow: 'rgba(80, 45, 15, 0.45)',
+    innerShadow: 'rgba(90, 50, 15, 0.22)',
+    grain: '#C99C63',
+    grainLight: '#F3DCB4',
+    pegLight: '#FFF0B8',
+    pegMid: '#E2B04A',
+    pegDark: '#A9741F',
+    pegRim: '#7E561A',
+    pegShadow: 'rgba(70, 40, 10, 0.3)',
+    spoolShadow: 'rgba(70, 40, 10, 0.16)',
     text: '#5A3E28',
-    textSoft: '#7A5A3A',
-    button: '#FFF7EA',
-    spoolWood: '#A87A45',
-    spoolCore: '#C9A574',
-    bufferSlot: '#E6D6BC',
-    bufferEdge: '#C4A77E',
+    textSoft: '#8A6845',
+    icon: '#6B4A2C',
+    btnTop: '#FFFaF0',
+    btnBottom: '#F1E1C6',
+    btnRim: '#C9A577',
+    btnShadow: 'rgba(110, 70, 30, 0.28)',
+    primaryTop: '#F08A4B',
+    primaryBottom: '#D9622A',
+    accent: '#E0703A',
+    badge: '#D9443F',
+    badgeEmpty: '#B5A08A',
+    spoolWood: '#B07E47',
+    spoolWoodLight: '#D9A86B',
+    spoolWoodDark: '#7E5528',
+    spoolCore: '#D7B585',
+    well: '#E8D5B5',
+    wellDeep: '#D2B88F',
+    wellRim: '#C4A77E',
+    dotEmpty: 'rgba(138, 104, 69, 0.25)',
+    card: '#FFF8EC',
     danger: '#D9443F',
-    shadow: 'rgba(70, 40, 15, 0.38)',
+    shadow: 'rgba(70, 40, 15, 0.32)',
     highlight: 'rgba(255, 255, 255, 0.9)',
-    overlay: 'rgba(60, 40, 25, 0.55)',
+    overlay: 'rgba(60, 40, 25, 0.75)',
   },
 
   // Цвета шерсти: основной, тёмный (контур), светлый (волокна)

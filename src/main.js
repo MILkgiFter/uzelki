@@ -2,11 +2,13 @@
 import { CFG } from './config.js';
 import { generateLevel, buildCrossings, blockersOf, canRemove } from './level.js';
 import { createBank, reserve, arriveSpool, arriveBuffer, advance, canPlace, bankDone } from './spools.js';
+import { loadInventory, saveInventory, spend, lastMoveIndex, undo as undoHistory } from './boosters.js';
 import { makeFlyer, stepFlyer } from './physics.js';
 import { computeLayout, draw, hitRope, ropePixels } from './render.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
+const inv = loadInventory(localStorage);
 let S;
 let L;
 
@@ -16,9 +18,14 @@ function loadLevel(n) {
     level,
     crossings: buildCrossings(level.ropes),
     bank: createBank(level.queue, level.slots, level.bufferCap),
+    baseCap: level.bufferCap,
+    extraSlots: 0,
+    history: [],
+    cutMode: false,
     removed: new Set(),
     flyers: [],
     coils: [],
+    fx: [],
     shakes: new Map(),
     highlights: new Map(),
     slotAnim: [],
@@ -27,6 +34,8 @@ function loadLevel(n) {
     won: false,
     lost: false,
     endAt: 0,
+    inv,
+    boosterEnabled,
   };
   localStorage.setItem(CFG.saveKey, String(n));
   resize();
@@ -44,24 +53,131 @@ function resize() {
   if (S) L = computeLayout(W, H, S.level);
 }
 
+// ---------- Бустеры ----------
+
+function boosterEnabled(key) {
+  if (!S || S.won || !(inv[key] > 0)) return false;
+  if (key === 'undo') return lastMoveIndex(S.history) >= 0;
+  if (key === 'slot') return S.extraSlots < CFG.boosters.maxExtraSlots;
+  if (key === 'scissors') return !S.lost;
+  return false;
+}
+
+function useBooster(key) {
+  const now = performance.now();
+  if (key === 'scissors' && S.cutMode) {
+    S.cutMode = false; // повторный тап — отмена режима
+    return true;
+  }
+  if (!boosterEnabled(key)) return false;
+  if (key === 'undo') {
+    const res = undoHistory(S.level, S.baseCap, S.history);
+    if (!res) return false;
+    spend(inv, 'undo');
+    Object.assign(S, res, { flyers: [], coils: [], slotAnim: [], spin: [], lost: false, cutMode: false });
+  } else if (key === 'slot') {
+    spend(inv, 'slot');
+    S.bank.buffer.push(null);
+    S.level.bufferCap++;
+    S.extraSlots++;
+    S.history.push({ type: 'slot' });
+    S.lost = false;
+    resize();
+    S.bufferFlash = undefined;
+    S.slotPop = now;
+  } else if (key === 'scissors') {
+    S.cutMode = true; // запас тратится, когда верёвка реально срезана
+    return true;
+  }
+  saveInventory(localStorage, inv);
+  return true;
+}
+
+// ---------- Эффекты ----------
+
+function puff(pts, color) {
+  const now = performance.now();
+  const wool = CFG.wool[color];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [ax, ay] = pts[i];
+    const [bx, by] = pts[i + 1];
+    const n = Math.max(2, Math.round(Math.hypot(bx - ax, by - ay) / 22));
+    for (let k = 0; k < n; k++) {
+      const t = Math.random();
+      S.fx.push({
+        x: ax + (bx - ax) * t,
+        y: ay + (by - ay) * t,
+        vx: (Math.random() - 0.5) * 90,
+        vy: -30 - Math.random() * 70,
+        g: 120,
+        r: 2 + Math.random() * 2.5,
+        color: Math.random() < 0.5 ? wool.light : '#FFFFFF',
+        t0: now,
+        life: 450 + Math.random() * 300,
+      });
+    }
+  }
+}
+
+function confetti() {
+  const now = performance.now();
+  for (let i = 0; i < 70; i++) {
+    const w = CFG.wool[i % CFG.wool.length];
+    S.fx.push({
+      kind: 'confetti',
+      x: L.W / 2 + (Math.random() - 0.5) * 60,
+      y: L.H * 0.42,
+      vx: (Math.random() - 0.5) * 520,
+      vy: -250 - Math.random() * 380,
+      g: 700,
+      r: 4 + Math.random() * 4,
+      rot: Math.random() * 6,
+      spin: (Math.random() - 0.5) * 12,
+      color: w.main,
+      t0: now + Math.random() * 120,
+      life: 1400 + Math.random() * 600,
+    });
+  }
+}
+
+// ---------- Ввод ----------
+
+const inRect = (x, y, b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+const inCircle = (x, y, b, extra = 6) => Math.hypot(x - b.x, y - b.y) <= b.r + extra;
+
 function onTap(x, y) {
   const now = performance.now();
-  if (S.won || S.lost) {
-    if (now - S.endAt > CFG.winDelayMs) loadLevel(S.won ? S.level.n + 1 : S.level.n);
+  if (S.won) {
+    if (now - S.endAt > CFG.winDelayMs) loadLevel(S.level.n + 1);
     return;
   }
-  const b = L.restart;
-  if (Math.hypot(x - b.x, y - b.y) <= b.r + 8) {
+  if (S.lost) {
+    if (now - S.endAt < CFG.winDelayMs) return;
+    const b = L.loseButtons.find((r) => inRect(x, y, r));
+    if (!b) return;
+    if (b.key === 'restart') loadLevel(S.level.n);
+    else useBooster(b.key);
+    return;
+  }
+  if (inCircle(x, y, L.restart, 8)) {
     loadLevel(S.level.n);
+    return;
+  }
+  const bb = L.boosters.find((b) => inCircle(x, y, b));
+  if (bb) {
+    useBooster(bb.key);
     return;
   }
   const id = hitRope(S.level, S.removed, L, x, y);
   if (id === null) return;
-  const blockers = blockersOf(S.level, S.crossings, S.removed, id);
-  if (blockers.length) {
-    S.shakes.set(id, now);
-    for (const bid of blockers) S.highlights.set(bid, now);
-    return;
+  const cutting = S.cutMode;
+  if (!cutting) {
+    const blockers = blockersOf(S.level, S.crossings, S.removed, id);
+    if (blockers.length) {
+      S.shakes.set(id, now);
+      for (const bid of blockers) S.highlights.set(bid, now);
+      return;
+    }
   }
   const rope = S.level.ropes.find((r) => r.id === id);
   const dest = reserve(S.bank, rope.color);
@@ -71,13 +187,23 @@ function onTap(x, y) {
     S.bufferFlash = now;
     return;
   }
+  if (cutting) {
+    spend(inv, 'scissors');
+    saveInventory(localStorage, inv);
+    S.cutMode = false;
+  }
+  S.history.push({ type: cutting ? 'cut' : 'rope', id });
   S.removed.add(id);
+  const pts = ropePixels(rope, L);
+  puff(pts, rope.color);
   const target = dest.to === 'spool' ? L.slots[dest.slot] : L.buffer[dest.index];
-  const f = makeFlyer(ropePixels(rope, L), rope.color, { x: target.x, y: target.y });
+  const f = makeFlyer(pts, rope.color, { x: target.x, y: target.y });
   f.dest = dest;
   f.total = f.ps.length;
   S.flyers.push(f);
 }
+
+// ---------- Цикл ----------
 
 function launchCoils(moves, now, delay = 0) {
   for (const m of moves) {
@@ -124,14 +250,19 @@ function update(dt, now) {
   if (S.removed.size === N && bankDone(S.bank)) {
     S.won = true;
     S.endAt = now;
+    S.cutMode = false;
+    confetti();
     return;
   }
   const hasMove = S.level.ropes.some(
     (r) => canRemove(S.level, S.crossings, S.removed, r.id) && canPlace(S.bank, r.color),
   );
-  if (!hasMove) {
+  // с ножницами ход есть, если хоть что-то можно положить
+  const cutMove = S.cutMode && S.level.ropes.some((r) => !S.removed.has(r.id) && canPlace(S.bank, r.color));
+  if (!hasMove && !cutMove) {
     S.lost = true;
     S.endAt = now;
+    S.cutMode = false;
   }
 }
 
@@ -164,5 +295,14 @@ if (import.meta.env.DEV) {
       update(1 / 60, vt);
     }
   };
-  window.__game = { get state() { return S; }, get layout() { return L; }, loadLevel, onTap, advance: advanceTime };
+  window.__game = {
+    get state() { return S; },
+    get layout() { return L; },
+    inv,
+    loadLevel,
+    onTap,
+    useBooster,
+    advance: advanceTime,
+    render: () => draw(ctx, S, L, vt || performance.now()),
+  };
 }
