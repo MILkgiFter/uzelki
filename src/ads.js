@@ -1,0 +1,176 @@
+// Реклама. Источник выбирается сам:
+//  • Android-приложение (Capacitor + плагин AdMob) — window.Capacitor.Plugins.AdMob;
+//  • Яндекс Игры — их SDK (/sdk.js доступен только на их хостинге);
+//  • режим разработки — тестовая «реклама» на 1.5 с, чтобы проверять сценарии в браузере;
+//  • иначе (обычный сайт) рекламы нет: кнопки «за рекламу» не показываются.
+// Ошибки рекламы никогда не ломают игру: не загрузилась — просто нет награды.
+import { CFG } from './config.js';
+import { shouldInterstitial, adStats, bumpAdStat, dayIndex, noAdsBought } from './economy.js';
+
+let provider = null;
+let onState = () => {};
+let sinceInter = 0;
+let lastAdAt = 0;
+const startedAt = performance.now();
+
+export const adsAvailable = () => !!provider;
+export const adProvider = () => (provider ? provider.name : 'none');
+
+// ---------- AdMob (Android) ----------
+
+async function admobProvider(AdMob) {
+  const A = CFG.ads.admob;
+  try {
+    // согласие (GDPR/UMP): форма только там, где обязательна
+    try {
+      const info = await AdMob.requestConsentInfo();
+      if (info?.isConsentFormAvailable && info.status === 'REQUIRED') await AdMob.showConsentForm();
+    } catch {
+      // без формы реклама показывается неперсонализированной
+    }
+    await AdMob.initialize({ initializeForTesting: A.testing });
+  } catch {
+    return null;
+  }
+  return {
+    name: 'admob',
+    async rewarded() {
+      let earned = false;
+      const sub = await AdMob.addListener('onRewardedVideoAdReward', () => (earned = true));
+      try {
+        await AdMob.prepareRewardVideoAd({ adId: A.rewardedId, isTesting: A.testing });
+        const r = await AdMob.showRewardVideoAd();
+        if (r && (r.amount > 0 || r.type)) earned = true;
+      } finally {
+        sub?.remove?.();
+      }
+      return earned;
+    },
+    async interstitial() {
+      await AdMob.prepareInterstitial({ adId: A.interstitialId, isTesting: A.testing });
+      await AdMob.showInterstitial();
+      return true;
+    },
+  };
+}
+
+// ---------- Яндекс Игры ----------
+
+function onYandexHost() {
+  const h = location.hostname;
+  return /(^|\.)yandex\.(ru|net|com|by|kz|uz)$/.test(h) || /(^|\.)playhop\.com$/.test(h) || new URLSearchParams(location.search).has('yandex');
+}
+
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = src;
+    s.async = true;
+    s.onload = resolve;
+    s.onerror = reject;
+    document.head.appendChild(s);
+  });
+}
+
+async function yandexProvider() {
+  if (!onYandexHost()) return null;
+  try {
+    if (!window.YaGames) await loadScript('/sdk.js');
+    const ysdk = await window.YaGames.init();
+    ysdk.features?.LoadingAPI?.ready?.();
+    window.__ysdk = ysdk;
+    return {
+      name: 'yandex',
+      rewarded: () =>
+        new Promise((resolve) => {
+          let earned = false;
+          ysdk.adv.showRewardedVideo({
+            callbacks: {
+              onRewarded: () => (earned = true),
+              onClose: () => resolve(earned),
+              onError: () => resolve(false),
+            },
+          });
+        }),
+      interstitial: () =>
+        new Promise((resolve) => {
+          ysdk.adv.showFullscreenAdv({
+            callbacks: { onClose: (shown) => resolve(!!shown), onError: () => resolve(false) },
+          });
+        }),
+    };
+  } catch {
+    return null;
+  }
+}
+
+// ---------- Тестовая реклама (только разработка) ----------
+
+function devProvider() {
+  const wait = () => new Promise((r) => setTimeout(r, CFG.ads.devAdMs));
+  return {
+    name: 'dev',
+    async rewarded() {
+      await wait();
+      return true;
+    },
+    async interstitial() {
+      await wait();
+      return true;
+    },
+  };
+}
+
+// ---------- Общий интерфейс ----------
+
+// onAdState(showing, kind) — игра глушит звук и блокирует ввод, пока идёт реклама
+export async function initAds({ onAdState, dev = false } = {}) {
+  if (onAdState) onState = onAdState;
+  const cap = window.Capacitor;
+  if (cap?.isNativePlatform?.() && cap.Plugins?.AdMob) provider = await admobProvider(cap.Plugins.AdMob);
+  if (!provider) provider = await yandexProvider();
+  if (!provider && dev) provider = devProvider();
+  return adProvider();
+}
+
+async function run(kind) {
+  onState(true, kind);
+  try {
+    return await provider[kind]();
+  } catch {
+    return false;
+  } finally {
+    onState(false, kind);
+  }
+}
+
+// Реклама за награду; true — досмотрена
+export async function showRewarded() {
+  if (!provider) return false;
+  const earned = await run('rewarded');
+  // игрок сам посмотрел рекламу — межуровневая сдвигается, как будто только что была
+  if (earned) lastAdAt = performance.now();
+  return earned;
+}
+
+// После пройденного уровня: иногда полноэкранная реклама. true — была показана
+export async function betweenLevels(level, storage = localStorage) {
+  sinceInter++;
+  if (!provider) return false;
+  const now = performance.now();
+  const day = dayIndex(new Date());
+  const ok = shouldInterstitial({
+    level,
+    since: sinceInter,
+    secs: lastAdAt ? (now - lastAdAt) / 1000 : Infinity,
+    session: (now - startedAt) / 1000,
+    today: adStats(storage, day).inter,
+    noAds: noAdsBought(storage),
+  });
+  if (!ok) return false;
+  sinceInter = 0;
+  lastAdAt = now;
+  const shown = await run('interstitial');
+  if (shown) bumpAdStat(storage, day, 'inter');
+  return shown;
+}

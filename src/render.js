@@ -41,15 +41,8 @@ export function computeLayout(W, H, level) {
     y: barY - 8,
     r: CFG.boosterR,
   }));
-  const bw2 = Math.min(260, W - 70);
-  const loseButtons = ['undo', 'slot', 'restart'].map((key, i) => ({
-    key,
-    x: W / 2 - bw2 / 2,
-    y: H / 2 - 4 + i * 58,
-    w: bw2,
-    h: 48,
-  }));
-  return { W, H, cell, bx, by, bw, bh, ropeW, peg, slots, buffer, queueLabel, restart, soundBtn, vibroBtn, boosters, loseButtons };
+  const coinsBtn = { x: soundBtn.x - soundBtn.r - 8 - 84, y: restart.y - 16, w: 84, h: 32 };
+  return { W, H, cell, bx, by, bw, bh, ropeW, peg, slots, buffer, queueLabel, restart, soundBtn, vibroBtn, coinsBtn, boosters };
 }
 
 export function ropePixels(rope, layout) {
@@ -658,34 +651,131 @@ function card(ctx, L, alpha, top, h) {
   return dy;
 }
 
+// Кнопки карточек победы/проигрыша — общая раскладка для рисования и попаданий
+export function cardButtons(L, keys, top) {
+  const w = Math.min(260, L.W - 70);
+  return keys.map((key, i) => ({ key, x: L.W / 2 - w / 2, y: top + i * 58, w, h: 48 }));
+}
+export const winButtonsTop = (L) => L.H / 2 + 30;
+export const loseButtonsTop = (L) => L.H / 2 - 50;
+
+function drawCoin(ctx, x, y, r) {
+  const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.35, r * 0.1, x, y, r);
+  g.addColorStop(0, C.coinLight);
+  g.addColorStop(0.6, C.coin);
+  g.addColorStop(1, C.coinDark);
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = C.coinDark;
+  ctx.lineWidth = Math.max(1, r * 0.14);
+  ctx.beginPath();
+  ctx.arc(x, y, r * 0.66, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.8)';
+  ctx.beginPath();
+  ctx.ellipse(x - r * 0.3, y - r * 0.38, r * 0.28, r * 0.16, -0.5, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+// Обрезать текст многоточием по ширине
+function fitText(ctx, text, maxW) {
+  if (ctx.measureText(text).width <= maxW) return text;
+  let t = text;
+  while (t.length > 1 && ctx.measureText(t + '…').width > maxW) t = t.slice(0, -1);
+  return t.trimEnd() + '…';
+}
+
+function playIcon(ctx, x, y, s, color) {
+  ctx.fillStyle = color;
+  rrect(ctx, x - s, y - s * 0.72, s * 2, s * 1.44, s * 0.35);
+  ctx.fill();
+  ctx.fillStyle = C.primaryBottom;
+  ctx.beginPath();
+  ctx.moveTo(x - s * 0.3, y - s * 0.42);
+  ctx.lineTo(x + s * 0.48, y);
+  ctx.lineTo(x - s * 0.3, y + s * 0.42);
+  ctx.closePath();
+  ctx.fill();
+}
+
+// Кнопка-плашка: primary — оранжевая; ad — с иконкой «смотреть»; coins — цена в монетах
+function pillButton(ctx, b, label, { primary = false, ad = false, enabled = true, badgeText = null, coins = null } = {}) {
+  const a0 = ctx.globalAlpha;
+  ctx.globalAlpha = a0 * (enabled ? 1 : 0.45);
+  ctx.fillStyle = C.btnShadow;
+  rrect(ctx, b.x, b.y + 3, b.w, b.h, 14);
+  ctx.fill();
+  const g = ctx.createLinearGradient(0, b.y, 0, b.y + b.h);
+  g.addColorStop(0, primary ? C.primaryTop : C.btnTop);
+  g.addColorStop(1, primary ? C.primaryBottom : C.btnBottom);
+  ctx.fillStyle = g;
+  rrect(ctx, b.x, b.y, b.w, b.h, 14);
+  ctx.fill();
+  ctx.fillStyle = primary ? '#FFFFFF' : C.text;
+  ctx.font = `700 ${b.h < 40 ? 14 : 16}px ${FONT}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  let cx = b.x + b.w / 2;
+  if (ad) {
+    const lw = ctx.measureText(label).width;
+    const total = 22 + 8 + lw;
+    const ix = b.x + (b.w - total) / 2 + 11;
+    playIcon(ctx, ix, b.y + b.h / 2, 10, primary ? '#FFFFFF' : C.primaryTop);
+    cx = ix + 11 + 8 + lw / 2;
+    ctx.fillStyle = primary ? '#FFFFFF' : C.text;
+  }
+  if (coins !== null) {
+    const tw = ctx.measureText(String(coins)).width;
+    drawCoin(ctx, cx - tw / 2 - 6, b.y + b.h / 2, 8);
+    ctx.fillStyle = primary ? '#FFFFFF' : C.text;
+    ctx.fillText(String(coins), cx + 6, b.y + b.h / 2 + 1);
+  } else {
+    ctx.fillText(label, cx - (badgeText !== null ? 10 : 0), b.y + b.h / 2 + 1);
+  }
+  if (badgeText !== null) badge(ctx, b.x + b.w - 26, b.y + b.h / 2, badgeText, badgeText !== '0' ? C.badge : C.badgeEmpty);
+  ctx.globalAlpha = a0;
+}
+
 function drawWin(ctx, S, L, now) {
   const a = Math.max(0, Math.min(1, (now - S.endAt) / 320));
-  const top = L.H / 2 - 110;
-  const dy = card(ctx, L, a, top, 200);
+  const btnTop = winButtonsTop(L);
+  const top = btnTop - 196;
+  const buttons = cardButtons(L, S.winKeys, btnTop);
+  const dy = card(ctx, L, a, top, 196 + buttons.length * 58 + 8);
   ctx.save();
   ctx.translate(0, dy);
-  // три клубка
-  CFG.wool.slice(0, 3).forEach((w, i) => drawCoil(ctx, L.W / 2 + (i - 1) * 34, top + 44 + (i === 1 ? -6 : 0), [0, 2, 1][i], 14));
+  CFG.wool.slice(0, 3).forEach((w, i) => drawCoil(ctx, L.W / 2 + (i - 1) * 34, top + 42 + (i === 1 ? -6 : 0), [0, 2, 1][i], 14));
   ctx.fillStyle = C.text;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = `800 32px ${FONT}`;
-  ctx.fillText('Распутано!', L.W / 2, top + 100);
+  ctx.fillText('Распутано!', L.W / 2, top + 96);
   ctx.fillStyle = C.textSoft;
-  ctx.font = `600 16px ${FONT}`;
-  ctx.fillText('Уровень ' + S.level.n + ' пройден', L.W / 2, top + 132);
-  ctx.fillStyle = C.accent;
-  ctx.font = `700 16px ${FONT}`;
-  ctx.globalAlpha = a * (0.6 + 0.4 * Math.sin(now / 300));
-  ctx.fillText('Тапни, чтобы продолжить', L.W / 2, top + 170);
+  ctx.font = `600 15px ${FONT}`;
+  ctx.fillText('Уровень ' + S.level.n + ' пройден', L.W / 2, top + 126);
+  // награда
+  ctx.font = `800 24px ${FONT}`;
+  const txt = '+' + S.winCoins;
+  const tw = ctx.measureText(txt).width;
+  drawCoin(ctx, L.W / 2 - tw / 2 - 10, top + 162, 13);
+  ctx.fillStyle = C.coinDark;
+  ctx.fillText(txt, L.W / 2 + 10, top + 163);
+  for (const b of buttons) {
+    if (b.key === 'x3') pillButton(ctx, b, 'Забрать ×' + CFG.economy.winAdMultiplier, { primary: true, ad: true });
+    else pillButton(ctx, b, S.winKeys.length > 1 ? 'Забрать' : 'Дальше', { primary: S.winKeys.length === 1 });
+  }
   ctx.restore();
   ctx.globalAlpha = 1;
 }
 
 function drawLose(ctx, S, L, now) {
   const a = Math.max(0, Math.min(1, (now - S.endAt) / 320));
-  const top = L.loseButtons[0].y - 112;
-  const dy = card(ctx, L, a, top, 112 + 3 * 58 + 10);
+  const btnTop = loseButtonsTop(L);
+  const top = btnTop - 112;
+  const buttons = cardButtons(L, S.loseKeys, btnTop);
+  const dy = card(ctx, L, a, top, 112 + buttons.length * 58 + 10);
   ctx.save();
   ctx.translate(0, dy);
   ctx.fillStyle = C.text;
@@ -696,31 +786,257 @@ function drawLose(ctx, S, L, now) {
   ctx.fillStyle = C.textSoft;
   ctx.font = `600 15px ${FONT}`;
   ctx.fillText('Свободные верёвки некуда положить', L.W / 2, top + 76);
-  const labels = {
-    undo: 'Отменить ход',
-    slot: '+1 место в буфере',
-    restart: 'Начать заново',
-  };
-  for (const b of L.loseButtons) {
-    const enabled = b.key === 'restart' || S.boosterEnabled(b.key);
-    ctx.globalAlpha = a * (enabled ? 1 : 0.45);
-    const primary = b.key !== 'restart';
-    ctx.fillStyle = C.btnShadow;
-    rrect(ctx, b.x, b.y + 3, b.w, b.h, 14);
-    ctx.fill();
-    const g = ctx.createLinearGradient(0, b.y, 0, b.y + b.h);
-    g.addColorStop(0, primary ? C.primaryTop : C.btnTop);
-    g.addColorStop(1, primary ? C.primaryBottom : C.btnBottom);
-    ctx.fillStyle = g;
-    rrect(ctx, b.x, b.y, b.w, b.h, 14);
-    ctx.fill();
-    ctx.fillStyle = primary ? '#FFFFFF' : C.text;
-    ctx.font = `700 16px ${FONT}`;
-    ctx.fillText(labels[b.key], b.x + b.w / 2 - (primary ? 10 : 0), b.y + b.h / 2);
-    if (primary) badge(ctx, b.x + b.w - 26, b.y + b.h / 2, String(S.inv[b.key]), S.inv[b.key] > 0 ? C.badge : C.badgeEmpty);
+  for (const b of buttons) {
+    if (b.key === 'adSlot') pillButton(ctx, b, '+1 место бесплатно', { primary: true, ad: true });
+    else if (b.key === 'restart') pillButton(ctx, b, 'Начать заново');
+    else {
+      const label = b.key === 'undo' ? 'Отменить ход' : '+1 место в буфере';
+      pillButton(ctx, b, label, { primary: true, enabled: S.boosterEnabled(b.key), badgeText: String(S.inv[b.key]) });
+    }
   }
   ctx.restore();
   ctx.globalAlpha = 1;
+}
+
+// ---------- Монеты в шапке ----------
+
+function drawCoinsPill(ctx, S, L) {
+  const b = L.coinsBtn;
+  ctx.fillStyle = C.btnShadow;
+  rrect(ctx, b.x, b.y + 3, b.w, b.h, b.h / 2);
+  ctx.fill();
+  ctx.fillStyle = '#FFFFFF';
+  rrect(ctx, b.x, b.y, b.w, b.h, b.h / 2);
+  ctx.fill();
+  drawCoin(ctx, b.x + 16, b.y + b.h / 2, 10);
+  ctx.fillStyle = C.text;
+  ctx.font = `800 15px ${FONT}`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  const t = S.coins > 99999 ? Math.floor(S.coins / 1000) + 'k' : String(S.coins);
+  ctx.fillText(t, b.x + 31, b.y + b.h / 2 + 1);
+  // «+» — открыть магазин
+  ctx.fillStyle = C.accent;
+  ctx.beginPath();
+  ctx.arc(b.x + b.w - 14, b.y + b.h / 2, 9, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(b.x + b.w - 18.5, b.y + b.h / 2);
+  ctx.lineTo(b.x + b.w - 9.5, b.y + b.h / 2);
+  ctx.moveTo(b.x + b.w - 14, b.y + b.h / 2 - 4.5);
+  ctx.lineTo(b.x + b.w - 14, b.y + b.h / 2 + 4.5);
+  ctx.stroke();
+}
+
+// ---------- Магазин ----------
+
+const SHOP_BOOSTER_TITLE = { undo: 'Отмена хода', slot: '+1 место в буфере', scissors: 'Ножницы' };
+
+// Раскладка окна магазина (локальные координаты, масштаб k под высоту экрана)
+export function shopLayout(L, shop) {
+  const w = Math.min(380, L.W - 24);
+  const rows = [];
+  const heads = [];
+  let y = 96;
+  heads.push({ text: 'Бустеры', y });
+  y += 26;
+  for (const key of ['undo', 'slot', 'scissors']) {
+    rows.push({ kind: 'booster', key, y, h: 52 });
+    y += 58;
+  }
+  if (shop.freeAvailable) {
+    heads.push({ text: 'Бесплатно', y });
+    y += 26;
+    rows.push({ kind: 'coinAd', y, h: 52 });
+    y += 58;
+  }
+  if (shop.items.length) {
+    heads.push({ text: 'Покупки', y });
+    y += 26;
+    for (const it of shop.items) {
+      rows.push({ kind: 'product', id: it.id, y, h: 52 });
+      y += 58;
+    }
+    rows.push({ kind: 'restore', y: y - 2, h: 30 });
+    y += 32;
+  }
+  const h = y + 8;
+  const k = Math.min(1, (L.H - 24) / h);
+  for (const r of rows) Object.assign(r, { x: 12, w: w - 24 });
+  return { ox: (L.W - w * k) / 2, oy: Math.max(12, (L.H - h * k) / 2), k, w, h, rows, heads, close: { x: w - 28, y: 30, r: 18 } };
+}
+
+function rowIconCircle(ctx, x, y, col) {
+  ctx.fillStyle = col[2];
+  ctx.beginPath();
+  ctx.arc(x, y + 2, 19, 0, Math.PI * 2);
+  ctx.fill();
+  const g = ctx.createLinearGradient(0, y - 19, 0, y + 19);
+  g.addColorStop(0, col[0]);
+  g.addColorStop(1, col[1]);
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(x, y, 19, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawShop(ctx, S, L, now) {
+  const sh = shopLayout(L, S.shop);
+  const a = Math.max(0, Math.min(1, (now - S.shop.openedAt) / 220));
+  ctx.globalAlpha = a * 0.6;
+  ctx.fillStyle = C.overlay;
+  ctx.fillRect(0, 0, L.W, L.H);
+  ctx.globalAlpha = a;
+  ctx.save();
+  ctx.translate(sh.ox, sh.oy + (1 - easeBack(a)) * 24);
+  ctx.scale(sh.k, sh.k);
+  ctx.save();
+  ctx.shadowColor = C.boardShadow;
+  ctx.shadowBlur = 24;
+  ctx.shadowOffsetY = 8;
+  ctx.fillStyle = C.card;
+  rrect(ctx, 0, 0, sh.w, sh.h, 24);
+  ctx.fill();
+  ctx.restore();
+  // заголовок и баланс
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = C.text;
+  ctx.font = `800 24px ${FONT}`;
+  ctx.fillText('Магазин', sh.w / 2, 32);
+  ctx.font = `800 22px ${FONT}`;
+  const bal = String(S.coins);
+  const bw = ctx.measureText(bal).width;
+  drawCoin(ctx, sh.w / 2 - bw / 2 - 10, 66, 12);
+  ctx.fillStyle = C.coinDark;
+  ctx.fillText(bal, sh.w / 2 + 10, 67);
+  roundButton(ctx, sh.close.x, sh.close.y, 16, false);
+  ctx.strokeStyle = C.icon;
+  ctx.lineWidth = 2.6;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(sh.close.x - 5, sh.close.y - 5);
+  ctx.lineTo(sh.close.x + 5, sh.close.y + 5);
+  ctx.moveTo(sh.close.x + 5, sh.close.y - 5);
+  ctx.lineTo(sh.close.x - 5, sh.close.y + 5);
+  ctx.stroke();
+  for (const hd of sh.heads) {
+    ctx.fillStyle = C.textSoft;
+    ctx.font = `800 13px ${FONT}`;
+    ctx.textAlign = 'left';
+    ctx.fillText(hd.text.toUpperCase(), 18, hd.y + 10);
+  }
+  for (const r of sh.rows) {
+    if (r.kind === 'restore') {
+      ctx.fillStyle = C.textSoft;
+      ctx.font = `600 13px ${FONT}`;
+      ctx.textAlign = 'center';
+      ctx.fillText('Восстановить покупки', sh.w / 2, r.y + r.h / 2);
+      continue;
+    }
+    ctx.fillStyle = C.rowBg;
+    rrect(ctx, r.x, r.y, r.w, r.h, 14);
+    ctx.fill();
+    const cy = r.y + r.h / 2;
+    const btn = { x: r.x + r.w - 116, y: r.y + 8, w: 108, h: 36 };
+    let title = '';
+    let sub = '';
+    if (r.kind === 'booster') {
+      rowIconCircle(ctx, r.x + 30, cy, C.boosterColors[r.key]);
+      icon(ctx, r.key, r.x + 30, cy, 0.8, '#FFFFFF');
+      title = SHOP_BOOSTER_TITLE[r.key];
+      sub = 'У тебя: ' + S.inv[r.key];
+      const price = CFG.economy.prices[r.key];
+      pillButton(ctx, btn, '', { primary: true, coins: price, enabled: S.coins >= price });
+    } else if (r.kind === 'coinAd') {
+      drawCoin(ctx, r.x + 30, cy, 17);
+      title = '+' + CFG.economy.coinAdReward + ' монет';
+      sub = 'Осталось сегодня: ' + S.shop.coinAdsLeft;
+      pillButton(ctx, btn, 'Смотреть', { primary: true, ad: true, enabled: S.shop.coinAdsLeft > 0 });
+    } else {
+      const it = S.shop.items.find((p) => p.id === r.id);
+      if (it.id === 'no_ads') {
+        rowIconCircle(ctx, r.x + 30, cy, C.boosterColors.undo);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = `900 13px ${FONT}`;
+        ctx.textAlign = 'center';
+        ctx.fillText('AD', r.x + 30, cy + 1);
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(r.x + 18, cy + 12);
+        ctx.lineTo(r.x + 42, cy - 12);
+        ctx.stroke();
+      } else if (it.id === 'starter_pack') {
+        rowIconCircle(ctx, r.x + 30, cy, C.boosterColors.scissors);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = `900 18px ${FONT}`;
+        ctx.textAlign = 'center';
+        ctx.fillText('★', r.x + 30, cy + 1);
+      } else {
+        const n = it.id === 'coins_small' ? 1 : it.id === 'coins_big' ? 2 : 3;
+        for (let i = 0; i < n; i++) drawCoin(ctx, r.x + 30 + (i - (n - 1) / 2) * 7, cy - i * 3 + (n - 1), 14);
+      }
+      title = it.title;
+      sub = it.desc;
+      if (it.owned) pillButton(ctx, btn, 'Куплено', { enabled: false });
+      else pillButton(ctx, btn, it.price || '—', { primary: true, enabled: it.available });
+    }
+    const textW = btn.x - (r.x + 58) - 8;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = C.text;
+    ctx.font = `800 15px ${FONT}`;
+    ctx.fillText(fitText(ctx, title, textW), r.x + 58, cy - 9);
+    ctx.fillStyle = C.textSoft;
+    ctx.font = `600 12px ${FONT}`;
+    ctx.fillText(fitText(ctx, sub, textW), r.x + 58, cy + 10);
+  }
+  ctx.restore();
+  ctx.globalAlpha = 1;
+}
+
+// ---------- Подсказка и реклама ----------
+
+function drawToast(ctx, S, L, now) {
+  const t = (now - S.toast.at) / CFG.toastMs;
+  if (t >= 1) return;
+  const alpha = Math.min(1, t * 8, (1 - t) * 5);
+  ctx.globalAlpha = alpha;
+  ctx.font = `700 15px ${FONT}`;
+  const w = ctx.measureText(S.toast.text).width + 32;
+  const y = L.boosters[0].y - L.boosters[0].r - 34;
+  ctx.fillStyle = C.toast;
+  rrect(ctx, L.W / 2 - w / 2, y - 18, w, 36, 18);
+  ctx.fill();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(S.toast.text, L.W / 2, y + 1);
+  ctx.globalAlpha = 1;
+}
+
+function drawAdOverlay(ctx, S, L) {
+  ctx.fillStyle = 'rgba(20, 12, 10, 0.92)';
+  ctx.fillRect(0, 0, L.W, L.H);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `800 22px ${FONT}`;
+  ctx.fillText('Реклама', L.W / 2, L.H / 2 - 20);
+  if (S.adShowing.dev) {
+    const t = Math.min(1, (performance.now() - S.adShowing.at) / CFG.ads.devAdMs);
+    ctx.font = `600 14px ${FONT}`;
+    ctx.fillStyle = 'rgba(255,255,255,0.7)';
+    ctx.fillText('тестовая — только в режиме разработки', L.W / 2, L.H / 2 + 10);
+    ctx.fillStyle = 'rgba(255,255,255,0.2)';
+    rrect(ctx, L.W / 2 - 90, L.H / 2 + 34, 180, 8, 4);
+    ctx.fill();
+    ctx.fillStyle = C.primaryTop;
+    rrect(ctx, L.W / 2 - 90, L.H / 2 + 34, 180 * t, 8, 4);
+    ctx.fill();
+  }
 }
 
 // Крупная надпись поверх шапки (для ролика)
@@ -758,7 +1074,9 @@ export function draw(ctx, S, L, now) {
 
   // HUD: плашка уровня, подсказка ножниц, рестарт
   ctx.font = `800 17px ${FONT}`;
-  const label = 'Уровень ' + level.n;
+  let label = 'Уровень ' + level.n;
+  // длинный номер не должен наезжать на монеты
+  if (14 + ctx.measureText(label).width + 28 > L.coinsBtn.x - 8) label = 'Ур. ' + level.n;
   const lw = ctx.measureText(label).width + 28;
   ctx.fillStyle = C.btnShadow;
   rrect(ctx, 14, CFG.hudH / 2 - 13, lw, 34, 17);
@@ -775,6 +1093,7 @@ export function draw(ctx, S, L, now) {
   ctx.fillText(label, 28, CFG.hudH / 2 + 1);
   roundButton(ctx, L.restart.x, L.restart.y, L.restart.r, false);
   icon(ctx, 'restart', L.restart.x, L.restart.y, 0.95);
+  if (!S.recording) drawCoinsPill(ctx, S, L);
   if (!S.recording) {
     // при записи ролика настройки игрока в кадр не попадают
     roundButton(ctx, L.soundBtn.x, L.soundBtn.y, L.soundBtn.r, false);
@@ -903,4 +1222,7 @@ export function draw(ctx, S, L, now) {
 
   if (S.won) drawWin(ctx, S, L, now);
   if (S.lost) drawLose(ctx, S, L, now);
+  if (S.toast) drawToast(ctx, S, L, now);
+  if (S.shop.open) drawShop(ctx, S, L, now);
+  if (S.adShowing) drawAdOverlay(ctx, S, L);
 }

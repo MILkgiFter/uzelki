@@ -5,7 +5,7 @@ export const CFG = {
   sound: {
     volume: 0.8,
     // какой вариант звука играет в игре (варианты лежат в SOUNDS, сравниваются в /soundboard.html)
-    use: { spoolDone: 'spoolDoneC' },
+    use: { spoolDone: 'spoolDoneC', coin: 'spoolDoneD' },
   },
 
   // Раскладка экрана (в CSS-пикселях)
@@ -18,6 +18,7 @@ export const CFG = {
   spoolLeaveMs: 320,
   spoolEnterMs: 280,
   coilFlyMs: 300,
+  toastMs: 1800,
   boardPad: 18,
   boardTopGap: 10, // доска прижата к буферу, снизу место под бустеры
   boosterBarH: 92,
@@ -63,7 +64,49 @@ export const CFG = {
     saveKey: 'uzelki.boosters',
     start: { undo: 3, slot: 2, scissors: 2 }, // стартовый запас (пополнение — на этапе 3: реклама/магазин)
     maxExtraSlots: 2, // сколько раз за уровень можно добавить место в буфер
+    max: 999,
   },
+
+  // Монеты и цены
+  economy: {
+    coinsKey: 'uzelki.coins',
+    noAdsKey: 'uzelki.noads',
+    adStatsKey: 'uzelki.adstats',
+    txKey: 'uzelki.txDone',
+    ownedKey: 'uzelki.owned',
+    startCoins: 100,
+    winBase: 10, // монет за уровень
+    winPer10: 2, // +2 за каждые 10 уровней
+    winAdMultiplier: 3, // «забрать ×3» за рекламу
+    coinAdReward: 40, // монет за рекламу в магазине
+    coinAdDailyCap: 6, // столько раз в день
+    prices: { undo: 60, slot: 90, scissors: 120 },
+  },
+
+  // Реклама: за награду — всегда по желанию; между уровнями — редко (правила из «Стрелок»)
+  ads: {
+    devAdMs: 1500, // длительность тестовой рекламы в режиме разработки
+    interstitialFrom: 8, // не раньше этого уровня
+    interstitialEvery: 3, // не чаще раза в столько уровней
+    interstitialMinSec: 120, // и не чаще раза в столько секунд
+    sessionGraceSec: 90, // первые полторы минуты — без рекламы между уровнями
+    dailyCap: 15,
+    // AdMob (Android). Тестовые id Google; настоящие подставить перед выпуском
+    admob: {
+      testing: true,
+      rewardedId: 'ca-app-pub-3940256099942544/5224354917',
+      interstitialId: 'ca-app-pub-3940256099942544/1033173712',
+    },
+  },
+
+  // Покупки за реальные деньги (Google Play). Цены задаются в консоли стора.
+  products: [
+    { id: 'starter_pack', type: 'non', title: 'Стартовый набор', desc: 'Без рекламы + 500 монет + бустеры', grant: { noAds: true, coins: 500, undo: 5, slot: 5, scissors: 5 } },
+    { id: 'no_ads', type: 'non', title: 'Без рекламы', desc: 'Навсегда, между уровнями', grant: { noAds: true } },
+    { id: 'coins_small', type: 'cons', title: 'Горсть монет', desc: '600 монет', grant: { coins: 600 } },
+    { id: 'coins_big', type: 'cons', title: 'Мешок монет', desc: '3 500 монет', grant: { coins: 3500 } },
+    { id: 'coins_huge', type: 'cons', title: 'Сундук монет', desc: '9 000 монет', grant: { coins: 9000 } },
+  ],
 
   // Сложность = доля проигрышей при случайных тапах. Человек играет лучше случайного.
   difficulty: {
@@ -134,6 +177,11 @@ export const CFG = {
     dotEmpty: 'rgba(148, 100, 90, 0.25)',
     card: '#FFFAF4',
     danger: '#FF3D5A',
+    coin: '#FFC93C',
+    coinDark: '#D69A12',
+    coinLight: '#FFF0B0',
+    toast: 'rgba(60, 30, 20, 0.88)',
+    rowBg: '#FFF1E6',
     shadow: 'rgba(120, 60, 30, 0.3)',
     highlight: 'rgba(255, 255, 255, 0.95)',
     overlay: 'rgba(90, 40, 30, 0.7)',

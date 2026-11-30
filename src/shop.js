@@ -1,0 +1,131 @@
+// Покупки за реальные деньги. Источник:
+//  • Android-приложение — Google Play Billing (cordova-plugin-purchase, глобальный window.CdvPurchase);
+//  • режим разработки — тестовые покупки (выдаются сразу), чтобы проверять магазин в браузере;
+//  • иначе платного раздела нет (Яндекс-платежи — отдельным шагом).
+// Своего сервера нет: покупку подтверждает стор, выдача — на устройстве, повторная выдача защищена.
+import { CFG } from './config.js';
+
+let store = null;
+let api = null; // { deliver(productId), onChange() }
+let mode = 'none';
+
+const DEV_PRICES = { starter_pack: '199 ₽', no_ads: '149 ₽', coins_small: '79 ₽', coins_big: '299 ₽', coins_huge: '599 ₽' };
+
+// id выданных транзакций — чтобы одна покупка не выдалась дважды (переживают перезапуск)
+function loadDone() {
+  try {
+    const a = JSON.parse(localStorage.getItem(CFG.economy.txKey));
+    return new Set(Array.isArray(a) ? a : []);
+  } catch {
+    return new Set();
+  }
+}
+const delivered = loadDone();
+function markDone(key) {
+  delivered.add(key);
+  try {
+    localStorage.setItem(CFG.economy.txKey, JSON.stringify([...delivered].slice(-50)));
+  } catch {
+    // защита только на этот запуск
+  }
+}
+
+// Разовые покупки, которые уже есть у игрока (чтобы показать «Куплено» и не продать дважды)
+function loadOwned() {
+  try {
+    const a = JSON.parse(localStorage.getItem(CFG.economy.ownedKey));
+    return new Set(Array.isArray(a) ? a : []);
+  } catch {
+    return new Set();
+  }
+}
+const owned = loadOwned();
+function markOwned(id) {
+  owned.add(id);
+  try {
+    localStorage.setItem(CFG.economy.ownedKey, JSON.stringify([...owned]));
+  } catch {
+    // запомнится до перезапуска; «Восстановить покупки» вернёт
+  }
+}
+
+function deliver(productId, txId) {
+  const p = CFG.products.find((x) => x.id === productId);
+  // разовую покупку выдаём только один раз, даже при восстановлении
+  if (p && p.type === 'non' && owned.has(productId)) return;
+  const key = productId + ':' + (txId || '');
+  if (delivered.has(key)) return;
+  markDone(key);
+  if (p && p.type === 'non') markOwned(productId);
+  api.deliver(productId);
+}
+
+export const shopAvailable = () => mode !== 'none';
+export const shopMode = () => mode;
+
+export async function initShop(a, { dev = false } = {}) {
+  api = a;
+  const C = window.CdvPurchase;
+  if (window.Capacitor?.isNativePlatform?.() && C) {
+    try {
+      store = C.store;
+      store.register(
+        CFG.products.map((p) => ({
+          id: p.id,
+          type: p.type === 'cons' ? C.ProductType.CONSUMABLE : C.ProductType.NON_CONSUMABLE,
+          platform: C.Platform.GOOGLE_PLAY,
+        })),
+      );
+      store
+        .when()
+        .approved((tx) => {
+          for (const item of tx.products) deliver(item.id, tx.transactionId);
+          tx.finish();
+        })
+        .productUpdated(() => api.onChange());
+      await store.initialize([C.Platform.GOOGLE_PLAY]);
+      mode = 'play';
+      api.onChange();
+      return mode;
+    } catch {
+      store = null;
+    }
+  }
+  if (dev) mode = 'dev';
+  return mode;
+}
+
+// Для окна магазина: цена из стора, куплен ли разовый товар
+export function shopItems(noAds) {
+  return CFG.products.map((p) => {
+    const sp = store?.get(p.id);
+    const isOwned = p.type === 'non' && (owned.has(p.id) || !!sp?.owned || (p.id === 'no_ads' && noAds));
+    const price = mode === 'dev' ? DEV_PRICES[p.id] : sp?.pricing?.price || '';
+    const available = mode === 'dev' || !!sp?.canPurchase || !!sp?.getOffer?.();
+    return { ...p, price, owned: isOwned, available };
+  });
+}
+
+export async function buy(id) {
+  if (mode === 'dev') {
+    deliver(id, 'dev-' + Date.now());
+    return true;
+  }
+  const offer = store?.get(id)?.getOffer?.();
+  if (!offer) return false;
+  const err = await store.order(offer);
+  return !err;
+}
+
+// Вернуть разовые покупки после переустановки
+export async function restore() {
+  if (mode === 'play' && store) {
+    try {
+      await store.restorePurchases();
+      for (const p of CFG.products) if (p.type === 'non' && store.get(p.id)?.owned) deliver(p.id, 'restore');
+    } catch {
+      // нет сети — попробовать позже
+    }
+  }
+  api?.onChange();
+}

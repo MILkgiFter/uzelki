@@ -4,13 +4,22 @@ import { generateLevel, buildCrossings, blockersOf, canRemove } from './level.js
 import { createBank, reserve, arriveSpool, arriveBuffer, advance, canPlace, bankDone } from './spools.js';
 import { loadInventory, saveInventory, spend, lastMoveIndex, undo as undoHistory } from './boosters.js';
 import { makeFlyer, stepFlyer } from './physics.js';
-import { loadSettings, saveSettings, feedback, unlockAudio } from './sound.js';
-import { computeLayout, draw, hitRope, ropePixels } from './render.js';
+import { loadSettings, saveSettings, feedback, unlockAudio, silence } from './sound.js';
+import { computeLayout, draw, hitRope, ropePixels, cardButtons, winButtonsTop, loseButtonsTop, shopLayout } from './render.js';
+import {
+  loadCoins, saveCoins, winReward, buyBoosterWithCoins, noAdsBought, setNoAds,
+  coinAdsLeft, bumpAdStat, dayIndex, grantsFor, applyGrant,
+} from './economy.js';
+import { initAds, adsAvailable, adProvider, showRewarded, betweenLevels } from './ads.js';
+import { initShop, shopAvailable, shopItems, buy, restore } from './shop.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 const inv = loadInventory(localStorage);
 const settings = loadSettings(localStorage);
+// Кошелёк игрока: монеты, бустеры, «без рекламы»
+const player = { coins: loadCoins(localStorage), inv, noAds: noAdsBought(localStorage) };
+const today = () => dayIndex(new Date());
 let S;
 let L;
 // Часы и размер экрана можно подменить (тесты, запись ролика)
@@ -43,6 +52,17 @@ function loadLevel(n) {
     inv,
     settings,
     boosterEnabled,
+    get coins() {
+      return player.coins;
+    },
+    winCoins: winReward(n),
+    winKeys: [],
+    loseKeys: [],
+    adContinueUsed: false,
+    shop: { open: false, items: [] },
+    toast: null,
+    adShowing: null,
+    busy: false, // ждём рекламу/переход — ввод игнорируется
   };
   localStorage.setItem(CFG.saveKey, String(n));
   resize();
@@ -76,6 +96,11 @@ function useBooster(key) {
     S.cutMode = false; // повторный тап — отмена режима
     feedback(settings, 'click');
     return true;
+  }
+  if (!(inv[key] > 0) && !S.lost) {
+    openShop();
+    toast('Бустеры закончились — купи за монеты');
+    return false;
   }
   if (!boosterEnabled(key)) {
     feedback(settings, 'blocked');
@@ -154,6 +179,133 @@ function confetti() {
   }
 }
 
+// ---------- Монеты, реклама, магазин ----------
+
+function toast(text) {
+  S.toast = { text, at: clock() };
+}
+
+function addCoins(n) {
+  player.coins += n;
+  saveCoins(localStorage, player.coins);
+}
+
+function shopState() {
+  return {
+    items: shopAvailable() ? shopItems(player.noAds) : [],
+    freeAvailable: adsAvailable(),
+    coinAdsLeft: coinAdsLeft(localStorage, today()),
+  };
+}
+
+function openShop() {
+  S.shop = { open: true, openedAt: clock(), ...shopState() };
+  S.cutMode = false;
+  feedback(settings, 'click');
+}
+
+function refreshShop() {
+  if (S && S.shop.open) Object.assign(S.shop, shopState());
+}
+
+// Выдача покупки (магазин вызывает один раз на транзакцию)
+function deliver(productId) {
+  const g = grantsFor(productId);
+  applyGrant(player, g);
+  saveCoins(localStorage, player.coins);
+  saveInventory(localStorage, inv);
+  if (g.noAds) setNoAds(localStorage);
+  if (S) {
+    toast('Покупка получена');
+    feedback(settings, 'coin');
+    refreshShop();
+  }
+}
+
+// Реклама за награду; на время показа игра молчит и не принимает тапы
+async function rewarded() {
+  if (S.busy) return false;
+  S.busy = true;
+  const ok = await showRewarded();
+  S.busy = false;
+  if (!ok) toast('Реклама не загрузилась, попробуй позже');
+  return ok;
+}
+
+function onAdState(showing) {
+  silence(showing);
+  if (S) S.adShowing = showing ? { at: performance.now(), dev: adProvider() === 'dev' } : null;
+}
+
+async function claimWin(withAd) {
+  if (S.busy) return;
+  let mult = 1;
+  if (withAd) {
+    if (!(await rewarded())) return;
+    mult = CFG.economy.winAdMultiplier;
+  }
+  S.busy = true;
+  addCoins(S.winCoins * mult);
+  feedback(settings, 'coin');
+  const n = S.level.n;
+  await betweenLevels(n);
+  loadLevel(n + 1);
+}
+
+async function adContinue() {
+  if (!(await rewarded())) return;
+  S.adContinueUsed = true;
+  S.bank.buffer.push(null);
+  S.level.bufferCap++;
+  S.history.push({ type: 'slot' });
+  S.lost = false;
+  resize();
+  feedback(settings, 'slot');
+}
+
+async function onShopTap(x, y) {
+  const sh = shopLayout(L, S.shop);
+  const lx = (x - sh.ox) / sh.k;
+  const ly = (y - sh.oy) / sh.k;
+  if (lx < 0 || ly < 0 || lx > sh.w || ly > sh.h || Math.hypot(lx - sh.close.x, ly - sh.close.y) < 24) {
+    S.shop.open = false;
+    feedback(settings, 'click');
+    return;
+  }
+  const row = sh.rows.find((r) => lx >= r.x && lx <= r.x + r.w && ly >= r.y && ly <= r.y + r.h);
+  if (!row) return;
+  if (row.kind === 'booster') {
+    const left = buyBoosterWithCoins(player.coins, inv, row.key);
+    if (left === null) {
+      toast('Не хватает монет');
+      feedback(settings, 'denied');
+      return;
+    }
+    player.coins = left;
+    saveCoins(localStorage, player.coins);
+    saveInventory(localStorage, inv);
+    feedback(settings, 'coin');
+  } else if (row.kind === 'coinAd') {
+    if (S.shop.coinAdsLeft <= 0) {
+      toast('На сегодня всё, приходи завтра');
+      return;
+    }
+    if (!(await rewarded())) return;
+    bumpAdStat(localStorage, today(), 'coinAds');
+    addCoins(CFG.economy.coinAdReward);
+    feedback(settings, 'coin');
+  } else if (row.kind === 'product') {
+    const it = S.shop.items.find((p) => p.id === row.id);
+    if (!it || it.owned || !it.available) return;
+    feedback(settings, 'click');
+    await buy(row.id);
+  } else if (row.kind === 'restore') {
+    await restore();
+    toast('Покупки проверены');
+  }
+  refreshShop();
+}
+
 // ---------- Ввод ----------
 
 const inRect = (x, y, b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
@@ -162,21 +314,33 @@ const inCircle = (x, y, b, extra = 6) => Math.hypot(x - b.x, y - b.y) <= b.r + e
 function onTap(x, y) {
   const now = clock();
   if (S.showTaps) S.fx.push({ kind: 'ring', x, y, vx: 0, vy: 0, g: 0, r: 12, color: '#FFFFFF', t0: now, life: 480 });
+  if (S.adShowing || S.busy) return;
+  if (S.shop.open) {
+    onShopTap(x, y);
+    return;
+  }
   if (S.won) {
-    if (now - S.endAt > CFG.winDelayMs) {
-      feedback(settings, 'click');
-      loadLevel(S.level.n + 1);
-    }
+    if (now - S.endAt < CFG.winDelayMs) return;
+    const b = cardButtons(L, S.winKeys, winButtonsTop(L)).find((r) => inRect(x, y, r));
+    if (b) claimWin(b.key === 'x3');
     return;
   }
   if (S.lost) {
     if (now - S.endAt < CFG.winDelayMs) return;
-    const b = L.loseButtons.find((r) => inRect(x, y, r));
+    const b = cardButtons(L, S.loseKeys, loseButtonsTop(L)).find((r) => inRect(x, y, r));
     if (!b) return;
     if (b.key === 'restart') {
       feedback(settings, 'click');
       loadLevel(S.level.n);
+    } else if (b.key === 'adSlot') adContinue();
+    else if (!(inv[b.key] > 0)) {
+      openShop();
+      toast('Бустеры закончились — купи за монеты');
     } else useBooster(b.key);
+    return;
+  }
+  if (inRect(x, y, { x: L.coinsBtn.x - 4, y: L.coinsBtn.y - 6, w: L.coinsBtn.w + 8, h: L.coinsBtn.h + 12 })) {
+    openShop();
     return;
   }
   if (inCircle(x, y, L.restart, 8)) {
@@ -294,6 +458,7 @@ function update(dt, now) {
     S.won = true;
     S.endAt = now;
     S.cutMode = false;
+    S.winKeys = adsAvailable() ? ['x3', 'claim'] : ['claim'];
     confetti();
     feedback(settings, 'win');
     return;
@@ -307,6 +472,7 @@ function update(dt, now) {
     S.lost = true;
     S.endAt = now;
     S.cutMode = false;
+    S.loseKeys = [...(adsAvailable() && !S.adContinueUsed ? ['adSlot'] : []), 'undo', 'slot', 'restart'];
     feedback(settings, 'lose');
   }
 }
@@ -331,6 +497,8 @@ function frame(now) {
 const saved = parseInt(localStorage.getItem(CFG.saveKey) || '1', 10);
 loadLevel(Number.isFinite(saved) && saved > 0 ? saved : 1);
 requestAnimationFrame(frame);
+initAds({ onAdState, dev: import.meta.env.DEV });
+initShop({ deliver, onChange: refreshShop }, { dev: import.meta.env.DEV });
 
 if (import.meta.env.DEV) {
   // Ручное время: advance(ms) крутит симуляцию шагами по 1/fps (тесты, запись ролика)
@@ -339,7 +507,10 @@ if (import.meta.env.DEV) {
     get layout() { return L; },
     canvas,
     inv,
+    player,
     settings,
+    openShop,
+    onShopTap,
     now: clock,
     loadLevel,
     onTap,
