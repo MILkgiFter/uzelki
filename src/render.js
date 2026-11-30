@@ -195,7 +195,7 @@ export function drawRope(ctx, pts, colorIdx, w, opts = {}) {
 // ---------- Фон и доска (кэшируются) ----------
 
 let bgCache = null;
-function background(W, H) {
+export function background(W, H) {
   if (bgCache && bgCache.W === W && bgCache.H === H) return bgCache.c;
   const { c, g } = offscreen(W, H);
   const lg = g.createLinearGradient(0, 0, W * 0.3, H);
@@ -253,7 +253,7 @@ function drawHole(g, x, y, r) {
 }
 
 // Конец верёвки: петля цвета верёвки вокруг тёмного гвоздика. w — толщина верёвки
-function drawCap(ctx, x, y, w, colorIdx) {
+export function drawCap(ctx, x, y, w, colorIdx) {
   const wool = CFG.wool[colorIdx];
   const ringW = w * 0.62;
   const rc = w * 0.6;
@@ -294,7 +294,7 @@ function drawCap(ctx, x, y, w, colorIdx) {
 }
 
 let boardCache = null;
-function board(L, level) {
+export function board(L, level) {
   const key = [L.W, L.H, level.n, level.cols, level.rows].join(':');
   if (boardCache && boardCache.key === key) return boardCache;
   const f = CFG.boardFrame;
@@ -1097,7 +1097,9 @@ function drawCaption(ctx, L, cap, now) {
 
 export function draw(ctx, S, L, now) {
   const { level, bank } = S;
-  ctx.drawImage(background(L.W, L.H), 0, 0, L.W, L.H);
+  // при WebGL фон, доску и верёвки рисует glrender.js под этим канвасом
+  if (S.gl) ctx.clearRect(0, 0, L.W, L.H);
+  else ctx.drawImage(background(L.W, L.H), 0, 0, L.W, L.H);
 
   // HUD: плашка уровня, подсказка ножниц, рестарт
   ctx.font = `800 17px ${FONT}`;
@@ -1185,39 +1187,41 @@ export function draw(ctx, S, L, now) {
     if (it && it.arrived) drawCoil(ctx, pos.x, pos.y, it.color, 13);
   });
 
-  // Доска из кэша
-  const B = board(L, level);
-  ctx.drawImage(B.c, B.x, B.y, B.w, B.h);
+  if (!S.gl) {
+    // Доска из кэша
+    const B = board(L, level);
+    ctx.drawImage(B.c, B.x, B.y, B.w, B.h);
 
-  // Верёвки снизу вверх
-  const ropes = [...level.ropes].sort((a, b) => a.z - b.z);
-  for (const rope of ropes) {
-    if (S.removed.has(rope.id)) continue;
-    let pts = ropePixels(rope, L);
-    const sh = S.shakes.get(rope.id);
-    if (sh !== undefined) {
-      const t = (now - sh) / CFG.shakeMs;
-      if (t < 1) {
-        const off = Math.sin(t * Math.PI * 6) * CFG.shakeAmp * (1 - t);
-        pts = pts.map(([x, y]) => [x + off, y]);
-      } else S.shakes.delete(rope.id);
+    // Верёвки снизу вверх
+    const ropes = [...level.ropes].sort((a, b) => a.z - b.z);
+    for (const rope of ropes) {
+      if (S.removed.has(rope.id)) continue;
+      let pts = ropePixels(rope, L);
+      const sh = S.shakes.get(rope.id);
+      if (sh !== undefined) {
+        const t = (now - sh) / CFG.shakeMs;
+        if (t < 1) {
+          const off = Math.sin(t * Math.PI * 6) * CFG.shakeAmp * (1 - t);
+          pts = pts.map(([x, y]) => [x + off, y]);
+        } else S.shakes.delete(rope.id);
+      }
+      let glow = 0;
+      const hl = S.highlights.get(rope.id);
+      if (hl !== undefined) {
+        const t = (now - hl) / CFG.highlightMs;
+        if (t < 1) glow = 0.5 + 0.5 * Math.sin(t * Math.PI * 4);
+        else S.highlights.delete(rope.id);
+      }
+      drawRope(ctx, pts, rope.color, L.ropeW, { glow });
+      // шляпки гвоздиков цвета верёвки поверх неё
+      for (const p of pts) drawCap(ctx, p[0], p[1], L.ropeW, rope.color);
     }
-    let glow = 0;
-    const hl = S.highlights.get(rope.id);
-    if (hl !== undefined) {
-      const t = (now - hl) / CFG.highlightMs;
-      if (t < 1) glow = 0.5 + 0.5 * Math.sin(t * Math.PI * 4);
-      else S.highlights.delete(rope.id);
-    }
-    drawRope(ctx, pts, rope.color, L.ropeW, { glow });
-    // шляпки гвоздиков цвета верёвки поверх неё
-    for (const p of pts) drawCap(ctx, p[0], p[1], L.ropeW, rope.color);
-  }
 
-  // Летящие верёвки и клубки
-  for (const f of S.flyers) {
-    if (f.ps.length < 2) continue;
-    drawRope(ctx, f.ps.map((p) => [p.x, p.y]), f.color, L.ropeW);
+    // Летящие верёвки и клубки
+    for (const f of S.flyers) {
+      if (f.ps.length < 2) continue;
+      drawRope(ctx, f.ps.map((p) => [p.x, p.y]), f.color, L.ropeW);
+    }
   }
   for (const c of S.coils) {
     const t = easeOut(Math.max(0, Math.min(1, (now - c.start) / CFG.coilFlyMs)));

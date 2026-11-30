@@ -7,10 +7,12 @@
     <title>Узелки</title>
     <style>
       html, body { margin: 0; height: 100%; background: #F4EBDD; overflow: hidden; }
-      canvas { display: block; touch-action: none; -webkit-tap-highlight-color: transparent; user-select: none; }
+      canvas { display: block; position: absolute; left: 0; top: 0; touch-action: none; -webkit-tap-highlight-color: transparent; user-select: none; }
+      #gl { pointer-events: none; }
     </style>
   </head>
   <body>
+    <canvas id="gl"></canvas>
     <canvas id="game"></canvas>
     <script type="module" src="/src/main.js"></script>
   </body>

@@ -11,6 +11,9 @@ export async function runDemo(api) {
   const fps = 30;
   const savedLevel = localStorage.getItem(CFG.saveKey);
   silence(true);
+  // в кадре — стартовый запас бустеров, а не текущий у игрока (вернётся в конце, в хранилище не пишется)
+  const savedInv = { ...api.inv };
+  Object.assign(api.inv, CFG.boosters.start);
 
   // 1080×1920: логический экран 405×720, плотность 2.667
   api.setView({ W: 405, H: 720, dpr: 1080 / 405 });
@@ -21,9 +24,16 @@ export async function runDemo(api) {
   const sol = solve(S.level);
 
   let frame = 0;
+  // кадр = WebGL-слой + интерфейс поверх
+  const comp = document.createElement('canvas');
   const snap = async () => {
     api.render();
-    const blob = await new Promise((r) => api.canvas.toBlob(r, 'image/jpeg', 0.92));
+    comp.width = api.canvas.width;
+    comp.height = api.canvas.height;
+    const cg = comp.getContext('2d');
+    if (api.state.gl) cg.drawImage(api.glCanvas, 0, 0);
+    cg.drawImage(api.canvas, 0, 0);
+    const blob = await new Promise((r) => comp.toBlob(r, 'image/jpeg', 0.92));
     await fetch('/__frames/' + frame++, { method: 'POST', body: blob });
   };
   const wait = async (ms) => {
@@ -80,5 +90,6 @@ export async function runDemo(api) {
   if (savedLevel === null) localStorage.removeItem(CFG.saveKey);
   else localStorage.setItem(CFG.saveKey, savedLevel);
   silence(false);
+  Object.assign(api.inv, savedInv);
   document.title = S.won ? 'DEMO: готово' : 'DEMO: не прошёл';
 }

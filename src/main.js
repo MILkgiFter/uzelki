@@ -5,6 +5,7 @@ import { createBank, reserve, arriveSpool, arriveBuffer, advance, canPlace, bank
 import { loadInventory, saveInventory, spend, lastMoveIndex, undo as undoHistory } from './boosters.js';
 import { makeFlyer, stepFlyer } from './physics.js';
 import { loadSettings, saveSettings, feedback, unlockAudio, silence } from './sound.js';
+import { initGL, resizeGL, renderGL, glReady } from './glrender.js';
 import { computeLayout, draw, hitRope, ropePixels, cardButtons, winButtonsTop, loseButtonsTop, shopLayout } from './render.js';
 import {
   loadCoins, saveCoins, winReward, buyBoosterWithCoins, noAdsBought, setNoAds,
@@ -15,6 +16,10 @@ import { initShop, shopAvailable, shopItems, buy, restore } from './shop.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
+// WebGL-слой под интерфейсом (?nogl — старая отрисовка, для сравнения)
+const glCanvas = document.getElementById('gl');
+const query = new URLSearchParams(location.search);
+const useGL = !query.has('nogl') && initGL(glCanvas, { preserve: query.has('demo') });
 const inv = loadInventory(localStorage);
 const settings = loadSettings(localStorage);
 // Кошелёк игрока: монеты, бустеры, «без рекламы»
@@ -63,6 +68,7 @@ function loadLevel(n) {
     toast: null,
     adShowing: null,
     busy: false, // ждём рекламу/переход — ввод игнорируется
+    gl: useGL,
   };
   localStorage.setItem(CFG.saveKey, String(n));
   resize();
@@ -77,6 +83,7 @@ function resize() {
   canvas.style.width = W + 'px';
   canvas.style.height = H + 'px';
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (useGL) resizeGL(glCanvas, W, H, dpr);
   if (S) L = computeLayout(W, H, S.level);
 }
 
@@ -491,6 +498,12 @@ function frame(now) {
   const dt = Math.min((now - last) / 1000, 1 / 30);
   last = now;
   update(dt, now);
+  render(now);
+}
+
+function render(now) {
+  S.gl = useGL && glReady();
+  if (S.gl) renderGL(S, L, now);
   draw(ctx, S, L, now);
 }
 
@@ -523,7 +536,8 @@ if (import.meta.env.DEV) {
         update(1 / fps, manualClock);
       }
     },
-    render: () => draw(ctx, S, L, clock()),
+    render: () => render(clock()),
+    glCanvas,
     setView(v) {
       view = v;
       resize();
