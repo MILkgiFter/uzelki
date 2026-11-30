@@ -126,6 +126,19 @@ export const CFG = {
     hard: 0.65, // каждый 10-й уровень
   },
 
+  // 3D-сцена
+  three: {
+    fov: 30, // угол обзора камеры
+    tilt: 24, // наклон камеры от вертикали, градусы
+    heightFill: 1.0, // какую долю высоты прямоугольника доски занимает её проекция
+    boardThick: 0.45, // толщина доски, доли клетки
+    roughness: 0.32, // глянец верёвок (меньше — глянцевее)
+    clearcoat: 0.7, // лаковый слой
+    twist: 0.35, // заметность скрутки на гладкой верёвке
+    postAbove: 0.55, // насколько шляпка гвоздика выше петли (доли толщины)
+    flyLift: 4, // высота полёта снятой верёвки (толщины)
+  },
+
   // Физика укладки для 3D (доли радиуса верёвки)
   drape: {
     step: 0.7, // шаг узлов вдоль верёвки
@@ -177,6 +190,8 @@ export const CFG = {
     socketRim: 'rgba(255, 255, 255, 0.95)',
     nailLight: '#9C97A6',
     nailDark: '#4E4A57',
+    post: '#9A93A3',
+    postHead: '#6E6878',
     capTop: '#FFFFFF',
     capBottom: '#E7DCD2',
     pegLight: '#FFF0B8',
@@ -225,12 +240,12 @@ export const CFG = {
 
   // Цвета шерсти: основной, тёмный (контур), светлый (волокна)
   wool: [
-    { main: '#FF4D5E', dark: '#C92A3B', light: '#FF9AA4' },
-    { main: '#3A86FF', dark: '#1F5FC2', light: '#9CC3FF' },
-    { main: '#FFC93C', dark: '#D69A12', light: '#FFE59A' },
-    { main: '#2EC27E', dark: '#178A55', light: '#8EE8BD' },
-    { main: '#9B5CF7', dark: '#6A35C2', light: '#CDAEFF' },
-    { main: '#FF8A2B', dark: '#D0610F', light: '#FFC28F' },
-    { main: '#FF6FB5', dark: '#D23F86', light: '#FFB5D9' },
+    { main: '#FF4F6D', dark: '#C9264A', light: '#FF9DB0' },
+    { main: '#3D8BFF', dark: '#1D5FD0', light: '#9EC5FF' },
+    { main: '#FFC738', dark: '#D99A0B', light: '#FFE39A' },
+    { main: '#22C98A', dark: '#118F5F', light: '#8EEBC6' },
+    { main: '#9D5CFF', dark: '#6A2FD6', light: '#D0B2FF' },
+    { main: '#FF8A2F', dark: '#D05F0E', light: '#FFC491' },
+    { main: '#FF6BC8', dark: '#D13A98', light: '#FFB8E6' },
   ],
 };

@@ -55,7 +55,7 @@ export async function runDemo(api) {
       for (let i = 0; i < px.length - 1; i++) {
         const x = px[i][0] + (px[i + 1][0] - px[i][0]) * t;
         const y = px[i][1] + (px[i + 1][1] - px[i][1]) * t;
-        if (hitRope(S.level, S.removed, api.layout, x, y) === id) return [x, y];
+        if (hitRope(S.level, S.removed, api.layout, x, y) === id) return api.toScreen(x, y);
       }
     }
     return null;

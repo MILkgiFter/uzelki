@@ -240,7 +240,7 @@ export function background(W, H) {
 }
 
 // Пустая лунка на доске
-function drawHole(g, x, y, r) {
+export function drawHole(g, x, y, r) {
   g.fillStyle = C.socketRim;
   g.beginPath();
   g.arc(x, y + 1.5, r, 0, Math.PI * 2);

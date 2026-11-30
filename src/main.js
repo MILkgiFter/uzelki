@@ -406,7 +406,10 @@ function onTap(x, y) {
     useBooster(bb.key);
     return;
   }
-  const id = hitRope(S.level, S.removed, L, x, y);
+  // в 3D тап переводится лучом из камеры на высоту верёвок
+  const in3D = gfxStyle === '3d' && three;
+  const [hx, hy] = in3D ? three.screenToBoard(x, y, three.tapHeight(L)) : [x, y];
+  const id = hitRope(S.level, S.removed, L, hx, hy);
   if (id === null) return;
   const cutting = S.cutMode;
   if (!cutting) {
@@ -439,7 +442,11 @@ function onTap(x, y) {
   puff(pts, rope.color);
   feedback(settings, 'pop');
   const target = dest.to === 'spool' ? L.slots[dest.slot] : L.buffer[dest.index];
-  const f = makeFlyer(pts, rope.color, { x: target.x, y: target.y });
+  // в 3D цель полёта — точка мира под катушкой/лункой на экране
+  let tx = target.x;
+  let ty = target.y;
+  if (in3D) [tx, ty] = three.screenToBoard(target.x, target.y, three.flyHeight(L));
+  const f = makeFlyer(pts, rope.color, { x: tx, y: ty });
   f.dest = dest;
   f.total = f.ps.length;
   S.flyers.push(f);
@@ -612,6 +619,8 @@ if (import.meta.env.DEV) {
     // какой слой сейчас рисует доску (для записи ролика)
     layer: () => (gfxStyle === '3d' && three ? threeCanvas : S.gl ? glCanvas : null),
     is3DPending: () => gfxStyle === '3d' && !three,
+    // точка раскладки → экран (для демо-тапов в 3D)
+    toScreen: (x, y) => (gfxStyle === '3d' && three ? three.boardToScreen(x, y, three.tapHeight(L)) : [x, y]),
     setView(v) {
       view = v;
       resize();
