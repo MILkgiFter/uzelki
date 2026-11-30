@@ -16,6 +16,8 @@ export async function runDemo(api) {
   Object.assign(api.inv, CFG.boosters.start);
 
   // 1080×1920: логический экран 405×720, плотность 2.667
+  // 3D-модуль грузится асинхронно — дождаться его, чтобы ролик был в нужной графике
+  for (let i = 0; i < 100 && api.is3DPending(); i++) await new Promise((r) => setTimeout(r, 100));
   api.setView({ W: 405, H: 720, dpr: 1080 / 405 });
   api.loadLevel(level);
   const S = api.state;
@@ -31,7 +33,8 @@ export async function runDemo(api) {
     comp.width = api.canvas.width;
     comp.height = api.canvas.height;
     const cg = comp.getContext('2d');
-    if (api.state.gl) cg.drawImage(api.glCanvas, 0, 0);
+    const layer = api.layer();
+    if (layer) cg.drawImage(layer, 0, 0);
     cg.drawImage(api.canvas, 0, 0);
     const blob = await new Promise((r) => comp.toBlob(r, 'image/jpeg', 0.92));
     await fetch('/__frames/' + frame++, { method: 'POST', body: blob });

@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { CFG } from './config.js';
 import { background, board, ropePixels, ropePegs } from './render.js';
+import { drape } from './drape.js';
 
 let renderer = null;
 let scene = null;
@@ -17,8 +18,8 @@ let boardMesh = null;
 let W = 0;
 let H = 0;
 
-export function init3D(canvas) {
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: false });
+export function init3D(canvas, { preserve = false } = {}) {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: preserve });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -145,7 +146,7 @@ function buildLevel(S, L) {
   const w = L.ropeW;
   // фон и доска — как текстуры из 2D-кэша; доска принимает тени
   bgTex = canvasTexture(background(L.W, L.H));
-  bgMesh = plane(bgTex, 0, 0, L.W, L.H, -50);
+  bgMesh = plane(bgTex, 0, 0, L.W, L.H, -6);
   scene.add(bgMesh);
   const B = board(L, S.level);
   boardTex = canvasTexture(B.c);
@@ -153,51 +154,60 @@ function buildLevel(S, L) {
     new THREE.PlaneGeometry(B.w, B.h),
     new THREE.MeshStandardMaterial({ map: boardTex, roughness: 0.9, transparent: true }),
   );
-  boardMesh.position.set(B.x + B.w / 2, -(B.y + B.h / 2), -40);
+  // доска — плоскость z = 0, верёвки лежат прямо на ней
+  boardMesh.position.set(B.x + B.w / 2, -(B.y + B.h / 2), 0);
   boardMesh.receiveShadow = true;
   scene.add(boardMesh);
 
   const ropes = new Map();
   const order = [...S.level.ropes].sort((a, b) => a.z - b.z);
-  // высота: на одну толщину выше самой высокой верёвки, через которую перекинута
-  const lift = new Map();
-  for (const rope of order) {
-    let h = 0;
-    for (const oid of S.crossings.get(rope.id)) {
-      const o = S.level.ropes.find((r) => r.id === oid);
-      if (o.z < rope.z) h = Math.max(h, (lift.get(oid) ?? 0) + 1);
-    }
-    lift.set(rope.id, h);
-  }
+  // физика укладки: верёвки ложатся на доску и друг на друга
+  const paths = new Map(order.map((rope) => [rope.id, ropePixels(rope, L)]));
+  const shapes = drape(paths, order.map((r) => r.id), S.crossings, w / 2);
   const nailMat = new THREE.MeshStandardMaterial({ color: 0x3a3642, roughness: 0.45, metalness: 0.15 });
-  order.forEach((rope) => {
-    const z = (lift.get(rope.id) + 0.6) * w * 1.02;
-    const pts = ropePixels(rope, L);
-    const curve = new THREE.CatmullRomCurve3(pts.map((p) => toV3(p, z)));
+  const headMat = new THREE.MeshStandardMaterial({ color: 0x4a4554, roughness: 0.25, metalness: 0.35 });
+  for (const rope of order) {
+    const nodes = shapes.get(rope.id);
+    const curve = new THREE.CatmullRomCurve3(nodes.map(([x, y, z]) => new THREE.Vector3(x, -y, z)));
     const len = curve.getLength();
     const mat = ropeMaterial(rope.color, len, w);
     const group = new THREE.Group();
-    const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, Math.max(24, Math.round(len / 4)), w / 2, 14, false), mat);
+    const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, Math.max(24, Math.round(len / 3)), w / 2, 16, false), mat);
     tube.castShadow = true;
     tube.receiveShadow = true;
     group.add(tube);
-    // петли-торы и гвоздики
+    // петли-торы на высоте верёвки у гвоздика, гвоздик — от доски до петли
     const loopMat = ropeMaterial(rope.color, Math.PI * 2 * w * 0.6, w);
     for (const p of ropePegs(rope, L)) {
-      const torus = new THREE.Mesh(new THREE.TorusGeometry(w * 0.6, w * 0.32, 14, 32), loopMat);
+      let z = w / 2;
+      let best = Infinity;
+      for (const n of nodes) {
+        const d = Math.hypot(n[0] - p[0], n[1] - p[1]);
+        if (d < best) {
+          best = d;
+          z = n[2];
+        }
+      }
+      const torus = new THREE.Mesh(new THREE.TorusGeometry(w * 0.6, w * 0.32, 16, 36), loopMat);
       torus.position.copy(toV3(p, z));
       torus.castShadow = true;
       torus.receiveShadow = true;
       group.add(torus);
-      const nail = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.34, w * 0.34, w * 0.9, 20), nailMat);
+      // гвоздик: стержень от доски и круглая глянцевая шляпка над петлёй
+      const h = z + w * 0.55;
+      const nail = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.22, w * 0.22, h, 16), nailMat);
       nail.rotation.x = Math.PI / 2;
-      nail.position.copy(toV3(p, z + w * 0.1));
-      nail.castShadow = true;
+      nail.position.copy(toV3(p, h / 2));
       group.add(nail);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(w * 0.36, 24, 16), headMat);
+      head.scale.set(1, 1, 0.6);
+      head.position.copy(toV3(p, h));
+      head.castShadow = true;
+      group.add(head);
     }
     scene.add(group);
-    ropes.set(rope.id, { group, mats: [mat, loopMat], z });
-  });
+    ropes.set(rope.id, { group, mats: [mat, loopMat] });
+  }
   built = { key: buildKey(S, L), ropes, flyers: [] };
 }
 
@@ -235,7 +245,7 @@ export function render3D(S, L, now) {
     m.material.dispose();
   }
   built.flyers = [];
-  const top = 8 * L.ropeW;
+  const top = 6 * L.ropeW;
   for (const f of S.flyers) {
     if (f.ps.length < 3) continue;
     const curve = new THREE.CatmullRomCurve3(f.ps.map((p) => new THREE.Vector3(p.x, -p.y, top)));

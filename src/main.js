@@ -22,7 +22,7 @@ const query = new URLSearchParams(location.search);
 const useGL = !query.has('nogl') && initGL(glCanvas, { preserve: query.has('demo') });
 // Стиль графики для сравнения: tex — текстура, lit — шейдер со светом, 3d — Three.js
 const STYLE_KEY = 'uzelki.style';
-let gfxStyle = query.get('style') || localStorage.getItem(STYLE_KEY) || 'tex';
+let gfxStyle = query.get('style') || localStorage.getItem(STYLE_KEY) || '3d';
 setGLStyle(gfxStyle);
 function setStyle(st) {
   gfxStyle = st;
@@ -39,7 +39,7 @@ function ensure3D() {
   threeLoading = true;
   import('./three3d.js')
     .then((m) => {
-      m.init3D(threeCanvas);
+      m.init3D(threeCanvas, { preserve: query.has('demo') });
       three = m;
       resize();
     })
@@ -607,7 +607,11 @@ if (import.meta.env.DEV) {
     },
     render: () => render(clock()),
     glCanvas,
+    threeCanvas,
     setStyle,
+    // какой слой сейчас рисует доску (для записи ролика)
+    layer: () => (gfxStyle === '3d' && three ? threeCanvas : S.gl ? glCanvas : null),
+    is3DPending: () => gfxStyle === '3d' && !three,
     setView(v) {
       view = v;
       resize();
