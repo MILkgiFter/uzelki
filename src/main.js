@@ -1,6 +1,6 @@
 // Ввод, состояние, игровой цикл.
 import { CFG } from './config.js';
-import { generateLevel, buildCrossings, blockersOf, canRemove } from './level.js';
+import { generateLevel, buildCrossings, blockersOf, canRemove, unitOf, units, canPlaceUnit } from './level.js';
 import { createBank, reserve, arriveSpool, arriveBuffer, advance, canPlace, bankDone } from './spools.js';
 import { loadInventory, saveInventory, spend, lastMoveIndex, undo as undoHistory } from './boosters.js';
 import { makeFlyer, stepFlyer } from './physics.js';
@@ -421,11 +421,11 @@ function onTap(x, y) {
       return;
     }
   }
-  const rope = S.level.ropes.find((r) => r.id === id);
-  const dest = reserve(S.bank, rope.color);
-  if (!dest) {
+  // снимается верёвка или вся перекрученная пара — места нужны всем
+  const unit = unitOf(S.level, id);
+  if (!canPlaceUnit(S.bank, unit)) {
     // некуда класть: буфер полон
-    S.shakes.set(id, now);
+    for (const r of unit) S.shakes.set(r.id, now);
     S.bufferFlash = now;
     feedback(settings, 'denied');
     return;
@@ -436,20 +436,24 @@ function onTap(x, y) {
     saveInventory(localStorage, inv);
     S.cutMode = false;
   }
-  S.history.push({ type: cutting ? 'cut' : 'rope', id });
-  S.removed.add(id);
-  const pts = ropePixels(rope, L);
-  puff(pts, rope.color);
+  S.history.push(unit.length > 1 ? { type: 'pair', ids: unit.map((r) => r.id), cut: cutting } : { type: cutting ? 'cut' : 'rope', id });
+  if (unit.length > 1) feedback(settings, 'snip'); // пара раскручивается
   feedback(settings, 'pop');
-  const target = dest.to === 'spool' ? L.slots[dest.slot] : L.buffer[dest.index];
-  // в 3D цель полёта — точка мира под катушкой/лункой на экране
-  let tx = target.x;
-  let ty = target.y;
-  if (in3D) [tx, ty] = three.screenToBoard(target.x, target.y, three.flyHeight(L));
-  const f = makeFlyer(pts, rope.color, { x: tx, y: ty });
-  f.dest = dest;
-  f.total = f.ps.length;
-  S.flyers.push(f);
+  for (const rope of unit) {
+    const dest = reserve(S.bank, rope.color);
+    S.removed.add(rope.id);
+    const pts = ropePixels(rope, L);
+    puff(pts, rope.color);
+    const target = dest.to === 'spool' ? L.slots[dest.slot] : L.buffer[dest.index];
+    // в 3D цель полёта — точка мира под катушкой/лункой на экране
+    let tx = target.x;
+    let ty = target.y;
+    if (in3D) [tx, ty] = three.screenToBoard(target.x, target.y, three.flyHeight(L));
+    const f = makeFlyer(pts, rope.color, { x: tx, y: ty });
+    f.dest = dest;
+    f.total = f.ps.length;
+    S.flyers.push(f);
+  }
 }
 
 // ---------- Цикл ----------
@@ -511,11 +515,11 @@ function update(dt, now) {
     feedback(settings, 'win');
     return;
   }
-  const hasMove = S.level.ropes.some(
-    (r) => canRemove(S.level, S.crossings, S.removed, r.id) && canPlace(S.bank, r.color),
+  const hasMove = units(S.level).some(
+    (u) => canRemove(S.level, S.crossings, S.removed, u[0].id) && canPlaceUnit(S.bank, u),
   );
   // с ножницами ход есть, если хоть что-то можно положить
-  const cutMove = S.cutMode && S.level.ropes.some((r) => !S.removed.has(r.id) && canPlace(S.bank, r.color));
+  const cutMove = S.cutMode && units(S.level).some((u) => !S.removed.has(u[0].id) && canPlaceUnit(S.bank, u));
   if (!hasMove && !cutMove) {
     S.lost = true;
     S.endAt = now;

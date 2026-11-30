@@ -60,6 +60,16 @@ export function segmentCurve(a, b, sag = 0, n = CFG.shape.samples) {
 // Ломаная по всей верёвке (в клетках доски), кэшируется на объекте
 export function ropePath(rope) {
   if (rope._path) return rope._path;
+  // верёвка перекрученной пары: подход от гвоздика к общей оси, общая ось-дуга, отход к гвоздику
+  if (rope.via) {
+    const { c0, c1, sag } = rope.via;
+    const [a, b] = rope.pts;
+    const lead = segmentCurve(a, c0, 0, 4);
+    const mid = segmentCurve(c0, c1, sag);
+    const tail = segmentCurve(c1, b, 0, 4);
+    rope._path = [...lead, ...mid.slice(1), ...tail.slice(1)];
+    return rope._path;
+  }
   const sags = rope.sags || [];
   const out = [];
   for (let i = 0; i < rope.pts.length - 1; i++) {
@@ -138,6 +148,7 @@ export function buildCrossings(ropes) {
   const map = new Map(ropes.map((r) => [r.id, []]));
   for (let i = 0; i < ropes.length; i++) {
     for (let j = i + 1; j < ropes.length; j++) {
+      if (ropes[i].twin === ropes[j].id) continue; // пара обвита сама с собой — это не «сверху»
       if (ropesCross(ropes[i], ropes[j])) {
         map.get(ropes[i].id).push(ropes[j].id);
         map.get(ropes[j].id).push(ropes[i].id);
@@ -154,11 +165,32 @@ export function countCrossings(ropes) {
 }
 
 // Верёвки, которые лежат сверху на ropeId и ещё не сняты
-export function blockersOf(level, crossings, removed, ropeId) {
-  const rope = level.ropes.find((r) => r.id === ropeId);
+function blockersOne(level, crossings, removed, rope) {
   return crossings
-    .get(ropeId)
+    .get(rope.id)
     .filter((id) => !removed.has(id) && level.ropes.find((r) => r.id === id).z > rope.z);
+}
+
+// Что снимается вместе с верёвкой: она сама или вся перекрученная пара
+export function unitOf(level, ropeId) {
+  const rope = level.ropes.find((r) => r.id === ropeId);
+  if (rope.twin === undefined) return [rope];
+  const twin = level.ropes.find((r) => r.id === rope.twin);
+  return rope.id < twin.id ? [rope, twin] : [twin, rope];
+}
+
+// Верёвки, которые лежат сверху на верёвке (для пары — на любой из двух) и ещё не сняты
+export function blockersOf(level, crossings, removed, ropeId) {
+  const unit = unitOf(level, ropeId);
+  const ids = new Set(unit.map((r) => r.id));
+  const out = new Set();
+  for (const r of unit) for (const b of blockersOne(level, crossings, removed, r)) if (!ids.has(b)) out.add(b);
+  return [...out];
+}
+
+// Единицы снятия: одиночные верёвки и пары (по одному разу)
+export function units(level) {
+  return level.ropes.filter((r) => r.twin === undefined || r.id < r.twin).map((r) => unitOf(level, r.id));
 }
 
 export function canRemove(level, crossings, removed, ropeId) {
@@ -177,7 +209,8 @@ export function levelParams(n) {
   const maxPts = n <= 2 ? 2 : 3;
   const bufferCap = n < L.smallBufferFrom ? L.bufferCap : L.bufferCapLate;
   const crossTarget = Math.max(1, Math.round(ropes * (0.8 + Math.min(n, 20) * 0.05)));
-  return { ropes, spools, colors, slots, bufferCap, cols, rows, maxPts, crossTarget };
+  const pairs = n >= L.pairs2From ? 2 : n >= L.pairsFrom ? 1 : 0;
+  return { ropes, spools, colors, slots, bufferCap, cols, rows, maxPts, crossTarget, pairs };
 }
 
 function gcd(a, b) {
@@ -205,6 +238,7 @@ function fits(rope, placed, p) {
     if (x < -Sh.edge || y < -Sh.edge || x > p.cols - 1 + Sh.edge || y > p.rows - 1 + Sh.edge) return false;
   }
   for (const o of placed) {
+    if (o.id === rope.twin) continue;
     const op = ropePath(o);
     // ни одна верёвка не проходит по чужому гвоздику
     for (const q of o.pts) if (pointPathDist(q, path) < Sh.pegClear) return false;
@@ -258,6 +292,43 @@ function buildRope(rng, p, used, placed, id) {
     }
     const rope = { id, pts, sags, z: id, color: 0 };
     if (fits(rope, placed, p)) return rope;
+  }
+  return null;
+}
+
+// Перекрученная пара: две верёвки от соседних гвоздиков к соседним гвоздикам, посередине — общая ось
+function buildPair(rng, p, used, placed, id) {
+  const Sh = CFG.shape;
+  const free = [];
+  for (let c = 0; c < p.cols; c++) {
+    for (let r = 0; r < p.rows; r++) if (!used.has(c + ',' + r)) free.push([c, r]);
+  }
+  const isFree = (q) => q[0] >= 0 && q[1] >= 0 && q[0] < p.cols && q[1] < p.rows && !used.has(q.join(','));
+  const dirs = [[1, 0], [0, 1]];
+  for (let attempt = 0; attempt < Sh.tries; attempt++) {
+    const p1 = free[Math.floor(rng() * free.length)];
+    const d = dirs[Math.floor(rng() * 2)];
+    const p2 = [p1[0] + d[0], p1[1] + d[1]];
+    if (!isFree(p2)) continue;
+    const q1 = free[Math.floor(rng() * free.length)];
+    const q2 = [q1[0] + d[0], q1[1] + d[1]];
+    if (!isFree(q2) || [p1, p2].some((a) => [q1, q2].some((b) => a[0] === b[0] && a[1] === b[1]))) continue;
+    const vx = q1[0] - p1[0];
+    const vy = q1[1] - p1[1];
+    const len = Math.hypot(vx, vy);
+    if (len < Sh.pairMinSpan || Math.abs((vx * d[0] + vy * d[1]) / len) > 0.5) continue;
+    const mp = [(p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2];
+    const mq = [(q1[0] + q2[0]) / 2, (q1[1] + q2[1]) / 2];
+    const ux = (mq[0] - mp[0]) / len;
+    const uy = (mq[1] - mp[1]) / len;
+    const via = {
+      c0: [mp[0] + ux * Sh.pairLead, mp[1] + uy * Sh.pairLead],
+      c1: [mq[0] - ux * Sh.pairLead, mq[1] - uy * Sh.pairLead],
+      sag: (rng() < 0.5 ? -1 : 1) * (Sh.sagMin * 0.5 + rng() * Sh.sagMin),
+    };
+    const a = { id, pts: [p1, q1], via, twin: id + 1, z: id, color: 0 };
+    const b = { id: id + 1, pts: [p2, q2], via, twin: id, z: id + 1, color: 0 };
+    if (fits(a, placed, p) && fits(b, placed, p)) return [a, b];
   }
   return null;
 }
@@ -323,15 +394,18 @@ export function randomLossRate(level, rng, trials) {
   for (let t = 0; t < trials; t++) {
     const b = createBank(level.queue, level.slots, level.bufferCap);
     const removed = new Set();
+    const all = units(level);
     while (removed.size < level.ropes.length) {
-      const free = level.ropes.filter((r) => canRemove(level, crossings, removed, r.id) && canPlace(b, r.color));
+      const free = all.filter((u) => canRemove(level, crossings, removed, u[0].id) && canPlaceUnit(b, u));
       if (!free.length) {
         lose++;
         break;
       }
-      const r = free[Math.floor(rng() * free.length)];
-      placeInstant(b, r.color);
-      removed.add(r.id);
+      const u = free[Math.floor(rng() * free.length)];
+      for (const r of u) {
+        placeInstant(b, r.color);
+        removed.add(r.id);
+      }
     }
   }
   return lose / trials;
@@ -355,13 +429,29 @@ function layRopes(rng, p) {
   for (let a = 0; a < CFG.gen.attempts; a++) {
     const used = new Set();
     const ropes = [];
-    for (let i = 0; i < p.ropes; i++) {
-      const rope = buildRope(rng, p, used, ropes, i);
-      if (!rope) break;
-      rope.pts.forEach((q) => used.add(q.join(',')));
-      ropes.push(rope);
+    // где в стопке будут пары (снизу вверх): случайные места, не последние
+    const pairAt = new Set();
+    while (pairAt.size < p.pairs && p.ropes >= 4) pairAt.add(Math.floor(rng() * (p.ropes - 1)));
+    let fail = false;
+    for (let i = 0; i < p.ropes && !fail; i++) {
+      let made = null;
+      if (pairAt.has(i) && i + 1 < p.ropes) made = buildPair(rng, p, used, ropes, i);
+      if (!made) {
+        const rope = buildRope(rng, p, used, ropes, i);
+        made = rope ? [rope] : null;
+      }
+      if (!made) {
+        fail = true;
+        break;
+      }
+      for (const r of made) {
+        r.pts.forEach((q) => used.add(q.join(',')));
+        ropes.push(r);
+      }
+      i += made.length - 1;
     }
-    if (ropes.length !== p.ropes) continue;
+    if (fail || ropes.length !== p.ropes) continue;
+    if (ropes.filter((r) => r.twin !== undefined).length < p.pairs * 2 && a < CFG.gen.attempts - 1) continue;
     const cross = countCrossings(ropes);
     if (cross < 1) continue;
     const score = Math.abs(cross - p.crossTarget);
@@ -394,18 +484,27 @@ export function solve(level) {
     seen.add(k);
     const removed = new Set();
     for (let i = 0; i < N; i++) if (mask & (1 << i)) removed.add(i);
-    const free = level.ropes.filter((r) => canRemove(level, crossings, removed, r.id));
+    const free = units(level).filter((u) => canRemove(level, crossings, removed, u[0].id));
     // сначала пробуем то, что сразу ложится на катушку
-    free.sort((x, y) => Number(spoolOpen(b, y.color)) - Number(spoolOpen(b, x.color)));
-    for (const r of free) {
+    free.sort((x, y) => Number(spoolOpen(b, y[0].color)) - Number(spoolOpen(b, x[0].color)));
+    for (const u of free) {
       const nb = cloneBank(b);
-      if (!placeInstant(nb, r.color)) continue;
-      const res = dfs(mask | (1 << r.id), nb, [...path, r.id]);
+      if (!u.every((r) => placeInstant(nb, r.color))) continue;
+      let m = mask;
+      for (const r of u) m |= 1 << r.id;
+      const res = dfs(m, nb, [...path, u[0].id]);
       if (res) return res;
     }
     return null;
   }
   return dfs(0, createBank(level.queue, level.slots, level.bufferCap), []);
+}
+
+// Поместятся ли все верёвки единицы (пара — обе) на катушки/в буфер
+export function canPlaceUnit(b, unit) {
+  if (unit.length === 1) return canPlace(b, unit[0].color);
+  const t = cloneBank(b);
+  return unit.every((r) => placeInstant(t, r.color));
 }
 
 function spoolOpen(b, color) {

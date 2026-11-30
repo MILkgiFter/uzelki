@@ -28,7 +28,7 @@ export function spend(inv, key) {
 // Последний ход, который можно отменить (снятие или разрез)
 export function lastMoveIndex(history) {
   for (let i = history.length - 1; i >= 0; i--) {
-    if (history[i].type === 'rope' || history[i].type === 'cut') return i;
+    if (history[i].type === 'rope' || history[i].type === 'cut' || history[i].type === 'pair') return i;
   }
   return -1;
 }
@@ -40,6 +40,11 @@ export function rebuild(level, baseCap, history) {
   for (const ev of history) {
     if (ev.type === 'slot') {
       bank.buffer.push(null);
+    } else if (ev.type === 'pair') {
+      for (const id of ev.ids) {
+        placeInstant(bank, level.ropes.find((r) => r.id === id).color);
+        removed.add(id);
+      }
     } else {
       const rope = level.ropes.find((r) => r.id === ev.id);
       placeInstant(bank, rope.color);

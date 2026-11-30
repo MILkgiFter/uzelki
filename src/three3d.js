@@ -257,7 +257,10 @@ function buildLevel(S, L) {
   const ropes = new Map();
   const order = [...S.level.ropes].sort((a, b) => a.z - b.z);
   const paths = new Map(order.map((rope) => [rope.id, ropePixels(rope, L)]));
-  const shapes = drape(paths, order.map((r) => r.id), S.crossings, w / 2);
+  // пара — жгут из двух верёвок: для укладки у неё двойной радиус
+  const radii = new Map(order.filter((r) => r.twin !== undefined).map((r) => [r.id, w]));
+  const shapes = drape(paths, order.map((r) => r.id), S.crossings, w / 2, radii);
+  for (const rope of order) if (rope.twin !== undefined && rope.id < rope.twin) twistPair(rope, order.find((x) => x.id === rope.twin), shapes, L, w);
   const postMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(CFG.colors.post), roughness: 0.35, metalness: 0.4 });
   const headMat = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(CFG.colors.postHead), roughness: 0.2, metalness: 0.5, clearcoat: 0.6 });
   for (const rope of order) {
@@ -304,6 +307,65 @@ function buildLevel(S, L) {
     ropes.set(rope.id, { group, mats: [mat, loopMat] });
   }
   built = { key: buildKey(S, L), ropes, flyers: [] };
+}
+
+// Перекрученная пара: на общей оси две верёвки идут по спирали друг вокруг друга (вокруг оси жгута),
+// на подходах к гвоздикам плавно расходятся. Каждая верёвка смещается на радиус от оси.
+function twistPair(a, b, shapes, L, w) {
+  const r = w / 2;
+  const toPx = ([c, rr]) => L.peg(c, rr);
+  const c0 = toPx(a.via.c0);
+  const c1 = toPx(a.via.c1);
+  for (const [rope, phase] of [[a, 0], [b, Math.PI]]) {
+    const ns = shapes.get(rope.id);
+    // длина по верёвке и границы общей оси (ближайшие узлы к c0 и c1)
+    const s = [0];
+    for (let i = 1; i < ns.length; i++) s.push(s[i - 1] + Math.hypot(ns[i][0] - ns[i - 1][0], ns[i][1] - ns[i - 1][1]));
+    const near = (p) => ns.reduce((best, n, i) => (Math.hypot(n[0] - p[0], n[1] - p[1]) < Math.hypot(ns[best][0] - p[0], ns[best][1] - p[1]) ? i : best), 0);
+    const i0 = near(c0);
+    const i1 = near(c1);
+    const s0 = s[i0];
+    const s1 = s[i1];
+    const turns = Math.max(1, Math.round((s1 - s0) / (w * T().twistPitch)));
+    // сторона, с которой верёвка подходит к оси: со стороны своего гвоздика
+    const peg = toPx(rope.pts[0]);
+    const base = ns.map((n) => n.slice());
+    for (let i = 0; i < ns.length; i++) {
+      const prev = base[Math.max(0, i - 1)];
+      const next = base[Math.min(ns.length - 1, i + 1)];
+      let tx = next[0] - prev[0];
+      let ty = next[1] - prev[1];
+      const tl = Math.hypot(tx, ty) || 1;
+      tx /= tl;
+      ty /= tl;
+      let nx = -ty;
+      let ny = tx;
+      // нормаль на оси смотрит в сторону своего гвоздика (у первой верёвки) — подход без рывка
+      const ax = base[i0][0];
+      const ay = base[i0][1];
+      if ((peg[0] - ax) * nx + (peg[1] - ay) * ny < 0 === (phase === 0)) {
+        nx = -nx;
+        ny = -ny;
+      }
+      let theta;
+      let k;
+      if (i < i0) {
+        theta = 0;
+        k = s0 > 0 ? s[i] / s0 : 1;
+      } else if (i > i1) {
+        theta = turns * Math.PI * 2;
+        k = s[ns.length - 1] > s1 ? 1 - (s[i] - s1) / (s[ns.length - 1] - s1) : 1;
+      } else {
+        theta = ((s[i] - s0) / Math.max(1, s1 - s0)) * turns * Math.PI * 2;
+        k = 1;
+      }
+      const ang = theta + phase;
+      const off = r * k;
+      ns[i][0] = base[i][0] + nx * Math.cos(ang) * off;
+      ns[i][1] = base[i][1] + ny * Math.cos(ang) * off;
+      ns[i][2] = base[i][2] + Math.sin(ang) * off;
+    }
+  }
 }
 
 const buildKey = (S, L) => [S.level.n, S.level.ropes.length, L.W, L.H, L.ropeW.toFixed(2), S.levelStamp || 0].join(':');
