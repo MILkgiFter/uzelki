@@ -27,9 +27,10 @@ export const CFG = {
   maxCell: 92,
 
   // Верёвки
-  ropeWidthK: 0.34, // доля от размера клетки
+  ropeWidthK: 0.36, // доля от размера клетки
+  socketK: 0.3, // радиус лунки — доля клетки
   ropeWidthMin: 8,
-  ropeWidthMax: 26,
+  ropeWidthMax: 28,
   hitExtra: 14, // запас по попаданию пальцем, px
 
   // Анимации (мс)
@@ -138,9 +139,12 @@ export const CFG = {
     boardSide: '#F0C9A6',
     boardEdgeLight: 'rgba(255, 255, 255, 0.9)',
     boardShadow: 'rgba(170, 80, 50, 0.35)',
-    hole: '#E9D2BA',
-    holeDeep: '#CFAF90',
-    holeRim: 'rgba(255, 255, 255, 0.8)',
+    hole: '#CDB49A',
+    socket: '#F6E8D8',
+    socketDeep: '#E6CFB6',
+    socketRim: 'rgba(255, 255, 255, 0.95)',
+    nailLight: '#9C97A6',
+    nailDark: '#4E4A57',
     capTop: '#FFFFFF',
     capBottom: '#E7DCD2',
     pegLight: '#FFF0B8',

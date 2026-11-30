@@ -107,6 +107,24 @@ function offscreen(w, h) {
 
 // ---------- Верёвка из шерсти ----------
 
+// Смешать два цвета #RRGGBB
+function mix(a, b, t) {
+  const pa = [1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16));
+  const pb = [1, 3, 5].map((i) => parseInt(b.slice(i, i + 2), 16));
+  return 'rgb(' + pa.map((v, i) => Math.round(v + (pb[i] - v) * t)).join(',') + ')';
+}
+
+// Полосы «трубки» от края к середине: тёмный край → основной → светлая середина
+function tubeBands(wool) {
+  return [
+    [1.0, wool.dark],
+    [0.82, wool.main],
+    [0.56, mix(wool.main, wool.light, 0.45)],
+    [0.3, wool.light],
+  ];
+}
+
+// Объёмная верёвка-трубка
 export function drawRope(ctx, pts, colorIdx, w, opts = {}) {
   const wool = CFG.wool[colorIdx];
   ctx.lineCap = 'round';
@@ -118,30 +136,30 @@ export function drawRope(ctx, pts, colorIdx, w, opts = {}) {
     strokePath(ctx, pts);
     ctx.globalAlpha = 1;
   }
-  // мягкая тень в два слоя
+  // мягкая тень на то, что ниже
   ctx.save();
   ctx.strokeStyle = C.shadow;
-  ctx.translate(w * 0.18, w * 0.55);
+  ctx.translate(w * 0.12, w * 0.42);
   ctx.globalAlpha = 0.45;
-  ctx.lineWidth = w * 1.5;
+  ctx.lineWidth = w * 1.3;
   strokePath(ctx, pts);
-  ctx.globalAlpha = 0.8;
-  ctx.lineWidth = w * 1.05;
+  ctx.globalAlpha = 0.85;
+  ctx.lineWidth = w * 0.95;
   strokePath(ctx, pts);
   ctx.restore();
-  // тело
+  ctx.globalAlpha = 1;
+  // тело-трубка
+  for (const [k, c] of tubeBands(wool)) {
+    ctx.strokeStyle = c;
+    ctx.lineWidth = w * k;
+    strokePath(ctx, pts);
+  }
+  // еле заметная скрутка нитей
   ctx.strokeStyle = wool.dark;
-  ctx.lineWidth = w;
-  strokePath(ctx, pts);
-  ctx.strokeStyle = wool.main;
-  ctx.lineWidth = w * 0.8;
-  strokePath(ctx, pts);
-  // скрутка нитей: косые штрихи вдоль верёвки
-  ctx.strokeStyle = wool.dark;
-  ctx.globalAlpha = 0.3;
-  ctx.lineWidth = Math.max(1.2, w * 0.11);
+  ctx.globalAlpha = 0.16;
+  ctx.lineWidth = Math.max(1, w * 0.1);
   ctx.beginPath();
-  const step = w * 0.5;
+  const step = w * 0.55;
   let carry = 0;
   for (let i = 0; i < pts.length - 1; i++) {
     const [ax, ay] = pts[i];
@@ -155,25 +173,20 @@ export function drawRope(ctx, pts, colorIdx, w, opts = {}) {
     for (let d = carry; d < len; d += step) {
       const cx = ax + tx * d;
       const cy = ay + ty * d;
-      const h = w * 0.36;
-      ctx.moveTo(cx + nx * h - tx * w * 0.22, cy + ny * h - ty * w * 0.22);
-      ctx.lineTo(cx - nx * h + tx * w * 0.22, cy - ny * h + ty * w * 0.22);
+      const h = w * 0.4;
+      ctx.moveTo(cx + nx * h - tx * w * 0.2, cy + ny * h - ty * w * 0.2);
+      ctx.lineTo(cx - nx * h + tx * w * 0.2, cy - ny * h + ty * w * 0.2);
     }
     carry = (carry - len) % step;
     if (carry < 0) carry += step;
   }
   ctx.stroke();
-  ctx.globalAlpha = 1;
-  // блик сверху
+  // блик
   ctx.save();
-  ctx.translate(-w * 0.08, -w * 0.18);
-  ctx.strokeStyle = wool.light;
-  ctx.globalAlpha = 0.85;
-  ctx.lineWidth = w * 0.24;
-  strokePath(ctx, pts);
+  ctx.translate(-w * 0.07, -w * 0.15);
   ctx.strokeStyle = '#FFFFFF';
-  ctx.globalAlpha = 0.45;
-  ctx.lineWidth = w * 0.09;
+  ctx.globalAlpha = 0.5;
+  ctx.lineWidth = w * 0.12;
   strokePath(ctx, pts);
   ctx.restore();
   ctx.globalAlpha = 1;
@@ -220,49 +233,63 @@ function background(W, H) {
   return c;
 }
 
-// Пустое отверстие под гвоздик
+// Пустая лунка на доске
 function drawHole(g, x, y, r) {
-  g.fillStyle = C.holeRim;
+  g.fillStyle = C.socketRim;
   g.beginPath();
-  g.arc(x, y + 1, r * 1.15, 0, Math.PI * 2);
+  g.arc(x, y + 1.5, r, 0, Math.PI * 2);
   g.fill();
-  const hg = g.createRadialGradient(x, y - r * 0.4, r * 0.1, x, y, r);
-  hg.addColorStop(0, C.holeDeep);
-  hg.addColorStop(1, C.hole);
+  const hg = g.createLinearGradient(0, y - r, 0, y + r);
+  hg.addColorStop(0, C.socketDeep);
+  hg.addColorStop(1, C.socket);
   g.fillStyle = hg;
   g.beginPath();
   g.arc(x, y, r, 0, Math.PI * 2);
   g.fill();
+  g.fillStyle = C.hole;
+  g.beginPath();
+  g.arc(x, y, r * 0.22, 0, Math.PI * 2);
+  g.fill();
 }
 
-// Гвоздик с крупной шляпкой цвета верёвки
-function drawCap(ctx, x, y, r, colorIdx) {
-  const wool = colorIdx === undefined ? null : CFG.wool[colorIdx];
+// Конец верёвки: петля цвета верёвки вокруг тёмного гвоздика. w — толщина верёвки
+function drawCap(ctx, x, y, w, colorIdx) {
+  const wool = CFG.wool[colorIdx];
+  const ringW = w * 0.62;
+  const rc = w * 0.6;
   ctx.fillStyle = C.pegShadow;
   ctx.beginPath();
-  ctx.ellipse(x + r * 0.15, y + r * 0.35, r * 1.05, r * 0.95, 0, 0, Math.PI * 2);
+  ctx.arc(x + w * 0.1, y + w * 0.32, rc + ringW / 2, 0, Math.PI * 2);
   ctx.fill();
-  // белое кольцо
-  const og = ctx.createLinearGradient(0, y - r, 0, y + r);
-  og.addColorStop(0, C.capTop);
-  og.addColorStop(1, C.capBottom);
-  ctx.fillStyle = og;
+  // гвоздик внутри петли
+  const pr = rc - ringW * 0.32;
+  const pg = ctx.createRadialGradient(x - pr * 0.3, y - pr * 0.35, pr * 0.1, x, y, pr);
+  pg.addColorStop(0, C.nailLight);
+  pg.addColorStop(1, C.nailDark);
+  ctx.fillStyle = pg;
   ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.arc(x, y, pr, 0, Math.PI * 2);
   ctx.fill();
-  // цветная сердцевина
-  const ir = r * 0.62;
-  const ig = ctx.createRadialGradient(x - ir * 0.35, y - ir * 0.4, ir * 0.1, x, y, ir);
-  ig.addColorStop(0, wool ? wool.light : C.pegLight);
-  ig.addColorStop(0.6, wool ? wool.main : C.pegMid);
-  ig.addColorStop(1, wool ? wool.dark : C.pegDark);
-  ctx.fillStyle = ig;
+  // петля-трубка
+  for (const [k, c] of tubeBands(wool)) {
+    ctx.strokeStyle = c;
+    ctx.lineWidth = ringW * k;
+    ctx.beginPath();
+    ctx.arc(x, y, rc, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.globalAlpha = 0.6;
+  ctx.lineWidth = ringW * 0.16;
+  ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.arc(x, y, ir, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  ctx.arc(x, y, rc - ringW * 0.08, Math.PI * 1.1, Math.PI * 1.55);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+  // блик на гвоздике
+  ctx.fillStyle = 'rgba(255,255,255,0.7)';
   ctx.beginPath();
-  ctx.ellipse(x - ir * 0.32, y - ir * 0.4, ir * 0.32, ir * 0.2, -0.5, 0, Math.PI * 2);
+  ctx.arc(x - pr * 0.3, y - pr * 0.35, pr * 0.28, 0, Math.PI * 2);
   ctx.fill();
 }
 
@@ -304,14 +331,14 @@ function board(L, level) {
   rrect(g, fx + 1.5, fy + 1.5, fw - 3, fh - 3, 25);
   g.stroke();
   // отверстия
-  const r = Math.max(3, L.ropeW * 0.3);
+  const r = Math.max(5, L.cell * CFG.socketK);
   for (let cc = 0; cc < level.cols; cc++) {
     for (let rr = 0; rr < level.rows; rr++) {
       const [x, y] = L.peg(cc, rr);
       drawHole(g, x, y, r);
     }
   }
-  boardCache = { key, c, x: x0, y: y0, w, h, capR: Math.max(6, L.ropeW * 0.66) };
+  boardCache = { key, c, x: x0, y: y0, w, h };
   return boardCache;
 }
 
@@ -1184,7 +1211,7 @@ export function draw(ctx, S, L, now) {
     }
     drawRope(ctx, pts, rope.color, L.ropeW, { glow });
     // шляпки гвоздиков цвета верёвки поверх неё
-    for (const p of pts) drawCap(ctx, p[0], p[1], B.capR, rope.color);
+    for (const p of pts) drawCap(ctx, p[0], p[1], L.ropeW, rope.color);
   }
 
   // Летящие верёвки и клубки
