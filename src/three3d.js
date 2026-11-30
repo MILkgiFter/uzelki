@@ -4,7 +4,7 @@
 // (screenToBoard / boardToScreen), поэтому правила и раскладка интерфейса не меняются.
 import * as THREE from 'three';
 import { CFG } from './config.js';
-import { background, ropePixels, ropePegs, drawHole } from './render.js';
+import { background, ropePixels, ropePegs } from './render.js';
 import { drape } from './drape.js';
 
 const T = () => CFG.three;
@@ -127,51 +127,107 @@ export const tapHeight = (L) => L.ropeW * 0.5;
 
 // ---------- Материалы ----------
 
-// Еле заметная скрутка на гладкой верёвке
-let twistNormal = null;
-function twistNormalMap() {
-  if (twistNormal) return twistNormal;
+// Фактура волокон на пряди (карта нормалей): мелкие косые волокна с шумом — ткань, а не резина
+let fiberNormal = null;
+function fiberNormalMap() {
+  if (fiberNormal) return fiberNormal;
   const N = 128;
   const c = document.createElement('canvas');
   c.width = N;
   c.height = N;
   const g = c.getContext('2d');
   const img = g.createImageData(N, N);
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const noise = new Float32Array(N);
+  for (let i = 0; i < N; i++) noise[i] = rnd();
   for (let y = 0; y < N; y++) {
     for (let x = 0; x < N; x++) {
-      const ph = ((x / N) * 2 + (y / N) * 2) * Math.PI * 2;
-      const k = Math.pow(Math.abs(Math.sin(ph / 2)), 6); // узкие канавки между прядями
-      const nx = Math.cos(ph) * 0.5 * (1 - k);
-      const nz = Math.sqrt(Math.max(0, 1 - nx * nx));
+      const k = (x + y * 2) % N; // косые волокна
+      const ph = ((x * 6 + y * 3) / N) * Math.PI * 2 + noise[k] * 2.5;
+      const nx = Math.sin(ph) * 0.45;
+      const ny = Math.cos(ph * 0.7) * 0.25;
+      const nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
       const i = (y * N + x) * 4;
       img.data[i] = (nx * 0.5 + 0.5) * 255;
-      img.data[i + 1] = 128;
+      img.data[i + 1] = (ny * 0.5 + 0.5) * 255;
       img.data[i + 2] = nz * 255;
       img.data[i + 3] = 255;
     }
   }
   g.putImageData(img, 0, 0);
-  twistNormal = new THREE.CanvasTexture(c);
-  twistNormal.wrapS = THREE.RepeatWrapping;
-  twistNormal.wrapT = THREE.RepeatWrapping;
-  return twistNormal;
+  fiberNormal = new THREE.CanvasTexture(c);
+  fiberNormal.wrapS = THREE.RepeatWrapping;
+  fiberNormal.wrapT = THREE.RepeatWrapping;
+  return fiberNormal;
 }
 
-function ropeMaterial(colorIdx, lengthPx, w) {
-  const nm = twistNormalMap().clone();
+// Материал пряди: текстиль — матовый с мягким «бархатным» отливом (sheen), без пластикового лака
+function strandMaterial(colorIdx, lengthPx, w, shade = 1) {
+  const nm = fiberNormalMap().clone();
   nm.needsUpdate = true;
-  nm.repeat.set(Math.max(1, lengthPx / (w * 2.2)), 1);
+  nm.repeat.set(Math.max(1, lengthPx / (w * 0.9)), 2);
+  const col = new THREE.Color(CFG.wool[colorIdx].main).multiplyScalar(shade);
   return new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(CFG.wool[colorIdx].main),
+    color: col,
     roughness: T().roughness,
     metalness: 0,
-    clearcoat: T().clearcoat,
-    clearcoatRoughness: 0.18,
+    sheen: T().sheen,
+    sheenRoughness: 0.45,
+    sheenColor: new THREE.Color(CFG.wool[colorIdx].light),
     normalMap: nm,
-    normalScale: new THREE.Vector2(T().twist, T().twist),
+    normalScale: new THREE.Vector2(T().fiber, T().fiber),
     emissive: new THREE.Color(0xffffff),
     emissiveIntensity: 0,
   });
+}
+
+// Три пряди, свитые спиралью вокруг оси верёвки (как настоящий шнур).
+// pts — точки оси (Vector3), r — радиус верёвки. Возвращает 3 массива точек.
+function strandPaths(pts, r, closed = false) {
+  // равный шаг вдоль оси
+  const curve = new THREE.CatmullRomCurve3(pts, closed);
+  const len = curve.getLength();
+  const n = Math.max(8, Math.round(len / (r * T().strandStep)));
+  const P = curve.getSpacedPoints(n);
+  const pitch = r * 2 * T().strandPitch; // длина одного оборота пряди
+  const out = [[], [], []];
+  const Z = new THREE.Vector3(0, 0, 1);
+  for (let i = 0; i < P.length; i++) {
+    const a = P[Math.max(0, i - 1)];
+    const b = P[Math.min(P.length - 1, i + 1)];
+    const t = new THREE.Vector3().subVectors(b, a).normalize();
+    let nrm = new THREE.Vector3().crossVectors(t, Z);
+    if (nrm.lengthSq() < 1e-6) nrm = new THREE.Vector3(1, 0, 0);
+    nrm.normalize();
+    const bin = new THREE.Vector3().crossVectors(nrm, t).normalize();
+    const sArc = (i / (P.length - 1)) * len;
+    for (let k = 0; k < 3; k++) {
+      const ang = (k / 3) * Math.PI * 2 + (sArc / pitch) * Math.PI * 2;
+      const o = nrm.clone().multiplyScalar(Math.cos(ang) * r * T().strandOffset).add(bin.clone().multiplyScalar(Math.sin(ang) * r * T().strandOffset));
+      out[k].push(P[i].clone().add(o));
+    }
+  }
+  return { paths: out, len };
+}
+
+const SHADES = [1, 0.9, 1.08];
+
+// Свитая верёвка: группа из трёх прядей
+function twistedRope(pts, r, colorIdx, closed = false) {
+  const { paths, len } = strandPaths(pts, r, closed);
+  const group = new THREE.Group();
+  const mats = [];
+  paths.forEach((sp, k) => {
+    const mat = strandMaterial(colorIdx, len, r * 2, SHADES[k]);
+    mats.push(mat);
+    const c = new THREE.CatmullRomCurve3(sp, closed);
+    const mesh = new THREE.Mesh(new THREE.TubeGeometry(c, sp.length * 2, r * T().strandRadius, 10, closed), mat);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  });
+  return { group, mats };
 }
 
 function canvasTexture(c) {
@@ -189,19 +245,62 @@ function boardTopCanvas(L, level, fx, fy, fw, fh) {
   c.height = Math.ceil(fh * dpr);
   const g = c.getContext('2d');
   g.scale(dpr, dpr);
-  const gr = g.createLinearGradient(0, 0, 0, fh);
-  gr.addColorStop(0, CFG.colors.boardTop);
-  gr.addColorStop(1, CFG.colors.board);
+  // дерево: основа, волокна, лёгкий шум
+  const gr = g.createLinearGradient(0, 0, fw, fh);
+  gr.addColorStop(0, CFG.colors.woodLight);
+  gr.addColorStop(1, CFG.colors.wood);
   g.fillStyle = gr;
   g.fillRect(0, 0, fw, fh);
-  g.strokeStyle = CFG.colors.boardEdgeLight;
-  g.lineWidth = 3;
-  g.strokeRect(1.5, 1.5, fw - 3, fh - 3);
+  let seed = level.n * 97 + 5;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 60; i++) {
+    const x = rnd() * fw;
+    const amp = 3 + rnd() * 9;
+    g.strokeStyle = rnd() < 0.7 ? CFG.colors.woodGrain : CFG.colors.woodLight;
+    g.globalAlpha = 0.18 + rnd() * 0.35;
+    g.lineWidth = 0.6 + rnd() * 1.8;
+    g.beginPath();
+    g.moveTo(x, -5);
+    g.bezierCurveTo(x + amp, fh * 0.3, x - amp, fh * 0.65, x + (rnd() - 0.5) * 8, fh + 5);
+    g.stroke();
+  }
+  for (let i = 0; i < 3; i++) {
+    const kx = fw * (0.15 + rnd() * 0.7);
+    const ky = fh * (0.1 + rnd() * 0.8);
+    g.strokeStyle = CFG.colors.woodGrain;
+    for (let k = 0; k < 4; k++) {
+      g.globalAlpha = 0.35 - k * 0.06;
+      g.lineWidth = 1.2;
+      g.beginPath();
+      g.ellipse(kx, ky, 3 + k * 3, 8 + k * 6, 0, 0, Math.PI * 2);
+      g.stroke();
+    }
+  }
+  g.globalAlpha = 1;
+  g.strokeStyle = CFG.colors.woodEdge;
+  g.lineWidth = 4;
+  g.strokeRect(2, 2, fw - 4, fh - 4);
   const r = Math.max(5, L.cell * CFG.socketK);
+  // отверстия, просверленные в дереве: тёмная глубина и светлая фаска по краю
+  const hr = r * 0.62;
   for (let cc = 0; cc < level.cols; cc++) {
     for (let rr = 0; rr < level.rows; rr++) {
-      const [x, y] = L.peg(cc, rr);
-      drawHole(g, x - fx, y - fy, r);
+      const [px, py] = L.peg(cc, rr);
+      const x = px - fx;
+      const y = py - fy;
+      g.fillStyle = CFG.colors.woodLight;
+      g.globalAlpha = 0.7;
+      g.beginPath();
+      g.arc(x, y + 1.2, hr * 1.18, 0, Math.PI * 2);
+      g.fill();
+      g.globalAlpha = 1;
+      const hg = g.createRadialGradient(x, y + hr * 0.35, hr * 0.1, x, y, hr);
+      hg.addColorStop(0, CFG.colors.holeDeepWood);
+      hg.addColorStop(1, CFG.colors.holeWood);
+      g.fillStyle = hg;
+      g.beginPath();
+      g.arc(x, y, hr, 0, Math.PI * 2);
+      g.fill();
     }
   }
   return c;
@@ -241,7 +340,7 @@ function buildLevel(S, L) {
   const fw = L.bw + 2 * f;
   const fh = L.bh + 2 * f;
   const thick = L.cell * T().boardThick;
-  const side = new THREE.MeshStandardMaterial({ color: new THREE.Color(CFG.colors.boardSide), roughness: 0.8 });
+  const side = new THREE.MeshStandardMaterial({ color: new THREE.Color(CFG.colors.woodSide), roughness: 0.75 });
   const top = new THREE.MeshStandardMaterial({ map: canvasTexture(boardTopCanvas(L, S.level, fx, fy, fw, fh)), roughness: 0.85 });
   const boardMesh = new THREE.Mesh(new THREE.BoxGeometry(fw, fh, thick), [side, side, side, side, top, side]);
   boardMesh.position.set(fx + fw / 2, -(fy + fh / 2), -thick / 2);
@@ -265,15 +364,11 @@ function buildLevel(S, L) {
   const headMat = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(CFG.colors.postHead), roughness: 0.2, metalness: 0.5, clearcoat: 0.6 });
   for (const rope of order) {
     const nodes = shapes.get(rope.id);
-    const curve = new THREE.CatmullRomCurve3(nodes.map(([x, y, z]) => new THREE.Vector3(x, -y, z)));
-    const len = curve.getLength();
-    const mat = ropeMaterial(rope.color, len, w);
     const group = new THREE.Group();
-    const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, Math.max(24, Math.round(len / 3)), w / 2, 18, false), mat);
-    tube.castShadow = true;
-    tube.receiveShadow = true;
-    group.add(tube);
-    const loopMat = ropeMaterial(rope.color, Math.PI * 2 * w * 0.62, w);
+    const mats = [];
+    const body = twistedRope(nodes.map(([x, y, z]) => new THREE.Vector3(x, -y, z)), w / 2, rope.color);
+    group.add(body.group);
+    mats.push(...body.mats);
     for (const p of ropePegs(rope, L)) {
       let z = w / 2;
       let best = Infinity;
@@ -284,12 +379,15 @@ function buildLevel(S, L) {
           z = n[2];
         }
       }
-      // петля верёвки вокруг столбика
-      const torus = new THREE.Mesh(new THREE.TorusGeometry(w * 0.62, w * 0.36, 18, 40), loopMat);
-      torus.position.set(p[0], -p[1], z);
-      torus.castShadow = true;
-      torus.receiveShadow = true;
-      group.add(torus);
+      // петля верёвки вокруг столбика — тоже свитая
+      const ring = [];
+      for (let k = 0; k < 24; k++) {
+        const a = (k / 24) * Math.PI * 2;
+        ring.push(new THREE.Vector3(p[0] + Math.cos(a) * w * 0.62, -p[1] + Math.sin(a) * w * 0.62, z));
+      }
+      const loop = twistedRope(ring, w / 2 * 0.92, rope.color, true);
+      group.add(loop.group);
+      mats.push(...loop.mats);
       // столбик от доски и шляпка над петлёй
       const hgt = z + w * T().postAbove;
       const post = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.24, w * 0.26, hgt, 18), postMat);
@@ -304,7 +402,7 @@ function buildLevel(S, L) {
       group.add(head);
     }
     scene.add(group);
-    ropes.set(rope.id, { group, mats: [mat, loopMat] });
+    ropes.set(rope.id, { group, mats });
   }
   built = { key: buildKey(S, L), ropes, flyers: [] };
 }
@@ -403,15 +501,9 @@ export function render3D(S, L, now) {
   const zf = flyHeight(L);
   for (const f of S.flyers) {
     if (f.ps.length < 3) continue;
-    const curve = new THREE.CatmullRomCurve3(f.ps.map((p) => new THREE.Vector3(p.x, -p.y, zf)));
-    const len = curve.getLength();
-    const mesh = new THREE.Mesh(
-      new THREE.TubeGeometry(curve, Math.max(12, Math.round(len / 5)), L.ropeW / 2, 12, false),
-      ropeMaterial(f.color, len, L.ropeW),
-    );
-    mesh.castShadow = true;
-    scene.add(mesh);
-    built.flyers.push(mesh);
+    const fr = twistedRope(f.ps.map((p) => new THREE.Vector3(p.x, -p.y, zf)), L.ropeW / 2, f.color);
+    scene.add(fr.group);
+    built.flyers.push(fr.group);
   }
   renderer.render(scene, camera);
 }
