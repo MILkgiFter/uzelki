@@ -1,6 +1,6 @@
 // Рисование и геометрия экрана.
 import { CFG } from './config.js';
-import { makeRng } from './level.js';
+import { makeRng, ropePath } from './level.js';
 
 const C = CFG.colors;
 const FONT = 'ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif';
@@ -45,7 +45,13 @@ export function computeLayout(W, H, level) {
   return { W, H, cell, bx, by, bw, bh, ropeW, peg, slots, buffer, queueLabel, restart, soundBtn, vibroBtn, coinsBtn, boosters };
 }
 
+// Кривая верёвки в пикселях (та же, по которой считаются пересечения)
 export function ropePixels(rope, layout) {
+  return ropePath(rope).map(([c, r]) => layout.peg(c, r));
+}
+
+// Гвоздики верёвки в пикселях
+export function ropePegs(rope, layout) {
   return rope.pts.map(([c, r]) => layout.peg(c, r));
 }
 
@@ -1197,12 +1203,14 @@ export function draw(ctx, S, L, now) {
     for (const rope of ropes) {
       if (S.removed.has(rope.id)) continue;
       let pts = ropePixels(rope, L);
+      let pegs = ropePegs(rope, L);
       const sh = S.shakes.get(rope.id);
       if (sh !== undefined) {
         const t = (now - sh) / CFG.shakeMs;
         if (t < 1) {
           const off = Math.sin(t * Math.PI * 6) * CFG.shakeAmp * (1 - t);
           pts = pts.map(([x, y]) => [x + off, y]);
+          pegs = pegs.map(([x, y]) => [x + off, y]);
         } else S.shakes.delete(rope.id);
       }
       let glow = 0;
@@ -1214,7 +1222,7 @@ export function draw(ctx, S, L, now) {
       }
       drawRope(ctx, pts, rope.color, L.ropeW, { glow });
       // шляпки гвоздиков цвета верёвки поверх неё
-      for (const p of pts) drawCap(ctx, p[0], p[1], L.ropeW, rope.color);
+      for (const p of pegs) drawCap(ctx, p[0], p[1], L.ropeW, rope.color);
     }
 
     // Летящие верёвки и клубки

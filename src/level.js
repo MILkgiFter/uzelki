@@ -38,13 +38,99 @@ export function segmentsTouch(p1, p2, p3, p4) {
   return false;
 }
 
-export function ropesCross(a, b) {
-  for (let i = 0; i < a.pts.length - 1; i++) {
-    for (let j = 0; j < b.pts.length - 1; j++) {
-      if (segmentsTouch(a.pts[i], a.pts[i + 1], b.pts[j], b.pts[j + 1])) return true;
+// ---------- Форма верёвки ----------
+// Отрезок между гвоздиками — дуга (квадратичная кривая) с прогибом sag: доля длины, знак — в какую сторону.
+// Пересечения, попадание пальцем и рисование считаются по одной и той же кривой — картинка не врёт.
+export function segmentCurve(a, b, sag = 0, n = CFG.shape.samples) {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const len = Math.hypot(dx, dy) || 1;
+  // контрольная точка на удвоенном прогибе: вершина дуги отстоит от хорды на sag·len
+  const cx = (a[0] + b[0]) / 2 + (-dy / len) * sag * len * 2;
+  const cy = (a[1] + b[1]) / 2 + (dx / len) * sag * len * 2;
+  const out = [];
+  for (let k = 0; k <= n; k++) {
+    const t = k / n;
+    const u = 1 - t;
+    out.push([u * u * a[0] + 2 * u * t * cx + t * t * b[0], u * u * a[1] + 2 * u * t * cy + t * t * b[1]]);
+  }
+  return out;
+}
+
+// Ломаная по всей верёвке (в клетках доски), кэшируется на объекте
+export function ropePath(rope) {
+  if (rope._path) return rope._path;
+  const sags = rope.sags || [];
+  const out = [];
+  for (let i = 0; i < rope.pts.length - 1; i++) {
+    const seg = segmentCurve(rope.pts[i], rope.pts[i + 1], sags[i] || 0);
+    if (i > 0) seg.shift();
+    out.push(...seg);
+  }
+  rope._path = out;
+  return out;
+}
+
+function bbox(path) {
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  for (const [x, y] of path) {
+    if (x < x0) x0 = x;
+    if (y < y0) y0 = y;
+    if (x > x1) x1 = x;
+    if (y > y1) y1 = y;
+  }
+  return [x0, y0, x1, y1];
+}
+
+export function polylinesCross(pa, pb) {
+  const A = bbox(pa);
+  const B = bbox(pb);
+  if (A[2] < B[0] || B[2] < A[0] || A[3] < B[1] || B[3] < A[1]) return false;
+  for (let i = 0; i < pa.length - 1; i++) {
+    for (let j = 0; j < pb.length - 1; j++) {
+      if (segmentsTouch(pa[i], pa[i + 1], pb[j], pb[j + 1])) return true;
     }
   }
   return false;
+}
+
+function pointSegDist(p, a, b) {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const l2 = dx * dx + dy * dy || 1e-9;
+  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2));
+  return Math.hypot(p[0] - (a[0] + dx * t), p[1] - (a[1] + dy * t));
+}
+
+export function pointPathDist(p, path) {
+  let d = Infinity;
+  for (let i = 0; i < path.length - 1; i++) d = Math.min(d, pointSegDist(p, path[i], path[i + 1]));
+  return d;
+}
+
+// Минимальное расстояние между двумя ломаными (0 — если пересекаются)
+export function pathsDist(pa, pb) {
+  if (polylinesCross(pa, pb)) return 0;
+  let d = Infinity;
+  for (const p of pa) d = Math.min(d, pointPathDist(p, pb));
+  for (const p of pb) d = Math.min(d, pointPathDist(p, pa));
+  return d;
+}
+
+function selfCross(path) {
+  for (let i = 0; i < path.length - 1; i++) {
+    for (let j = i + 2; j < path.length - 1; j++) {
+      if (segmentsTouch(path[i], path[i + 1], path[j], path[j + 1])) return true;
+    }
+  }
+  return false;
+}
+
+export function ropesCross(a, b) {
+  return polylinesCross(ropePath(a), ropePath(b));
 }
 
 // Для каждой верёвки — список id верёвок, с которыми она пересекается
@@ -86,11 +172,12 @@ export function levelParams(n) {
   const ropes = spools * SPOOL_CAP;
   const colors = Math.min(spools, n <= 3 ? spools : 2 + Math.floor(n / L.colorEvery), L.maxColors);
   const slots = Math.min(spools, L.slots);
-  const cols = ropes <= 3 ? 4 : ropes <= 9 ? 5 : ropes <= 15 ? 6 : 7;
-  const rows = cols + (n <= 3 ? 1 : 2);
-  const maxPts = n <= 2 ? 2 : ropes > 15 ? 3 : n <= 6 ? 3 : 4;
-  const crossTarget = Math.max(1, Math.round(ropes * (0.7 + Math.min(n, 20) * 0.04)));
-  return { ropes, spools, colors, slots, bufferCap: L.bufferCap, cols, rows, maxPts, crossTarget };
+  const cols = ropes <= 3 ? 4 : ropes <= 9 ? 5 : 6;
+  const rows = cols + (ropes <= 3 ? 1 : 2);
+  const maxPts = n <= 2 ? 2 : 3;
+  const bufferCap = n < L.smallBufferFrom ? L.bufferCap : L.bufferCapLate;
+  const crossTarget = Math.max(1, Math.round(ropes * (0.8 + Math.min(n, 20) * 0.05)));
+  return { ropes, spools, colors, slots, bufferCap, cols, rows, maxPts, crossTarget };
 }
 
 function gcd(a, b) {
@@ -109,41 +196,70 @@ function goodStep(a, b) {
   return gcd(dx, dy) === 1;
 }
 
-function buildRope(rng, p, used, id) {
+// Подходит ли верёвка к уже уложенным: картинка должна однозначно читаться
+function fits(rope, placed, p) {
+  const Sh = CFG.shape;
+  const path = ropePath(rope);
+  if (selfCross(path)) return false;
+  for (const [x, y] of path) {
+    if (x < -Sh.edge || y < -Sh.edge || x > p.cols - 1 + Sh.edge || y > p.rows - 1 + Sh.edge) return false;
+  }
+  for (const o of placed) {
+    const op = ropePath(o);
+    // ни одна верёвка не проходит по чужому гвоздику
+    for (const q of o.pts) if (pointPathDist(q, path) < Sh.pegClear) return false;
+    for (const q of rope.pts) if (pointPathDist(q, op) < Sh.pegClear) return false;
+    // не пересекаются — значит, видно зазор
+    const d = pathsDist(path, op);
+    if (d > 0 && d < Sh.ropeClear) return false;
+  }
+  return true;
+}
+
+function buildRope(rng, p, used, placed, id) {
   const free = [];
   for (let c = 0; c < p.cols; c++) {
     for (let r = 0; r < p.rows; r++) if (!used.has(c + ',' + r)) free.push([c, r]);
   }
   if (free.length < 2) return null;
-  const len = 2 + Math.floor(rng() * (p.maxPts - 1));
-  const pts = [free[Math.floor(rng() * free.length)]];
-  const taken = new Set([pts[0].join(',')]);
-  for (let k = 1; k < len; k++) {
-    const last = pts[pts.length - 1];
-    const options = free.filter((q) => {
-      if (taken.has(q.join(','))) return false;
-      if (!goodStep(last, q)) return false;
-      // без самопересечений
-      for (let i = 0; i < pts.length - 2; i++) {
-        if (segmentsTouch(pts[i], pts[i + 1], last, q)) return false;
-      }
-      // без острого разворота назад (выглядит как наложение)
-      if (pts.length >= 2) {
-        const prev = pts[pts.length - 2];
-        const v1 = [prev[0] - last[0], prev[1] - last[1]];
-        const v2 = [q[0] - last[0], q[1] - last[1]];
-        const cos = (v1[0] * v2[0] + v1[1] * v2[1]) / (Math.hypot(...v1) * Math.hypot(...v2));
-        if (cos > 0.75) return false;
-      }
-      return true;
-    });
-    if (!options.length) break;
-    const q = options[Math.floor(rng() * options.length)];
-    pts.push(q);
-    taken.add(q.join(','));
+  const Sh = CFG.shape;
+  for (let attempt = 0; attempt < Sh.tries; attempt++) {
+    const len = 2 + Math.floor(rng() * (p.maxPts - 1));
+    const pts = [free[Math.floor(rng() * free.length)]];
+    const taken = new Set([pts[0].join(',')]);
+    for (let k = 1; k < len; k++) {
+      const last = pts[pts.length - 1];
+      const options = free.filter((q) => {
+        if (taken.has(q.join(','))) return false;
+        if (!goodStep(last, q)) return false;
+        const dist = Math.hypot(q[0] - last[0], q[1] - last[1]);
+        if (dist < Sh.minSpan) return false;
+        // без острого разворота назад
+        if (pts.length >= 2) {
+          const prev = pts[pts.length - 2];
+          const v1 = [prev[0] - last[0], prev[1] - last[1]];
+          const v2 = [q[0] - last[0], q[1] - last[1]];
+          const cos = (v1[0] * v2[0] + v1[1] * v2[1]) / (Math.hypot(...v1) * Math.hypot(...v2));
+          if (cos > 0.5) return false;
+        }
+        return true;
+      });
+      if (!options.length) break;
+      const q = options[Math.floor(rng() * options.length)];
+      pts.push(q);
+      taken.add(q.join(','));
+    }
+    if (pts.length < 2) continue;
+    // прогиб каждого отрезка: случайная сторона и сила — верёвка мягкая, а не палка
+    const sags = [];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const m = Sh.sagMin + rng() * (Sh.sagMax - Sh.sagMin);
+      sags.push(rng() < 0.5 ? -m : m);
+    }
+    const rope = { id, pts, sags, z: id, color: 0 };
+    if (fits(rope, placed, p)) return rope;
   }
-  if (pts.length < 2) return null;
-  return { id, pts, z: id, color: 0 };
+  return null;
 }
 
 function shuffle(rng, arr) {
@@ -240,7 +356,7 @@ function layRopes(rng, p) {
     const used = new Set();
     const ropes = [];
     for (let i = 0; i < p.ropes; i++) {
-      const rope = buildRope(rng, p, used, i);
+      const rope = buildRope(rng, p, used, ropes, i);
       if (!rope) break;
       rope.pts.forEach((q) => used.add(q.join(',')));
       ropes.push(rope);

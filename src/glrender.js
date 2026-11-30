@@ -1,7 +1,7 @@
 // WebGL-слой: фон, доска, верёвки-текстуры (как MeshRope в PixiJS), петли, летящие верёвки.
 // Интерфейс и эффекты остаются на 2D-канвасе поверх. Нет WebGL — игра рисует всё по-старому.
 import { CFG } from './config.js';
-import { background, board, drawCap, ropePixels } from './render.js';
+import { background, board, drawCap, ropePixels, ropePegs } from './render.js';
 
 const VS = `
 attribute vec2 a_pos;
@@ -359,12 +359,14 @@ export function renderGL(S, L, now) {
   for (const rope of ropes) {
     if (S.removed.has(rope.id)) continue;
     let pts = ropePixels(rope, L);
+    let pegs = ropePegs(rope, L);
     const sh = S.shakes.get(rope.id);
     if (sh !== undefined) {
       const t = (now - sh) / CFG.shakeMs;
       if (t < 1) {
         const off = Math.sin(t * Math.PI * 6) * CFG.shakeAmp * (1 - t);
         pts = pts.map(([x, y]) => [x + off, y]);
+        pegs = pegs.map(([x, y]) => [x + off, y]);
       } else S.shakes.delete(rope.id);
     }
     let glow = 0;
@@ -374,10 +376,10 @@ export function renderGL(S, L, now) {
       if (t < 1) glow = 0.45 + 0.45 * Math.sin(t * Math.PI * 4);
       else S.highlights.delete(rope.id);
     }
-    drawRopeGL(pts, rope.color, L.ropeW, { glow });
+    drawRopeGL(pts, rope.color, L.ropeW, { glow, smooth: false });
     const cap = capCanvas(rope.color, L.ropeW, dpr);
     const ct = upload('cap' + rope.color + ':' + L.ropeW.toFixed(2), cap.c, false);
-    for (const [x, y] of pts) quad(ct, x - cap.size / 2, y - cap.size / 2 + L.ropeW * 0.12, cap.size, cap.size);
+    for (const [x, y] of pegs) quad(ct, x - cap.size / 2, y - cap.size / 2 + L.ropeW * 0.12, cap.size, cap.size);
   }
   // летящие верёвки
   for (const f of S.flyers) {
