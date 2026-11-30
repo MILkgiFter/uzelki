@@ -5,7 +5,7 @@ import { createBank, reserve, arriveSpool, arriveBuffer, advance, canPlace, bank
 import { loadInventory, saveInventory, spend, lastMoveIndex, undo as undoHistory } from './boosters.js';
 import { makeFlyer, stepFlyer } from './physics.js';
 import { loadSettings, saveSettings, feedback, unlockAudio, silence } from './sound.js';
-import { initGL, resizeGL, renderGL, glReady } from './glrender.js';
+import { initGL, resizeGL, renderGL, glReady, setGLStyle } from './glrender.js';
 import { computeLayout, draw, hitRope, ropePixels, cardButtons, winButtonsTop, loseButtonsTop, shopLayout } from './render.js';
 import {
   loadCoins, saveCoins, winReward, buyBoosterWithCoins, noAdsBought, setNoAds,
@@ -20,6 +20,39 @@ const ctx = canvas.getContext('2d');
 const glCanvas = document.getElementById('gl');
 const query = new URLSearchParams(location.search);
 const useGL = !query.has('nogl') && initGL(glCanvas, { preserve: query.has('demo') });
+// Стиль графики для сравнения: tex — текстура, lit — шейдер со светом, 3d — Three.js
+const STYLE_KEY = 'uzelki.style';
+let gfxStyle = query.get('style') || localStorage.getItem(STYLE_KEY) || 'tex';
+setGLStyle(gfxStyle);
+function setStyle(st) {
+  gfxStyle = st;
+  localStorage.setItem(STYLE_KEY, st);
+  setGLStyle(st);
+  if (onStyleChange) onStyleChange(st);
+}
+// 3D-вариант грузится только по требованию (библиотека тяжёлая)
+const threeCanvas = document.getElementById('three');
+let three = null; // модуль three3d.js, когда загружен
+let threeLoading = false;
+function ensure3D() {
+  if (three || threeLoading) return;
+  threeLoading = true;
+  import('./three3d.js')
+    .then((m) => {
+      m.init3D(threeCanvas);
+      three = m;
+      resize();
+    })
+    .catch(() => {
+      if (S) toast('3D пока недоступно — библиотека не загружена');
+      setStyle('lit');
+    })
+    .finally(() => (threeLoading = false));
+}
+let onStyleChange = (st) => {
+  if (st === '3d') ensure3D();
+};
+if (gfxStyle === '3d') ensure3D();
 const inv = loadInventory(localStorage);
 const settings = loadSettings(localStorage);
 // Кошелёк игрока: монеты, бустеры, «без рекламы»
@@ -84,6 +117,7 @@ function resize() {
   canvas.style.height = H + 'px';
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (useGL) resizeGL(glCanvas, W, H, dpr);
+  if (three) three.resize3D(threeCanvas, W, H, dpr);
   if (S) L = computeLayout(W, H, S.level);
 }
 
@@ -502,8 +536,16 @@ function frame(now) {
 }
 
 function render(now) {
-  S.gl = useGL && glReady();
-  if (S.gl) renderGL(S, L, now);
+  const in3D = gfxStyle === '3d' && !!three;
+  threeCanvas.style.display = in3D ? 'block' : 'none';
+  glCanvas.style.display = in3D ? 'none' : 'block';
+  if (in3D) {
+    S.gl = true;
+    three.render3D(S, L, now);
+  } else {
+    S.gl = useGL && glReady();
+    if (S.gl) renderGL(S, L, now);
+  }
   draw(ctx, S, L, now);
 }
 
@@ -512,6 +554,33 @@ loadLevel(Number.isFinite(saved) && saved > 0 ? saved : 1);
 requestAnimationFrame(frame);
 initAds({ onAdState, dev: import.meta.env.DEV });
 initShop({ deliver, onChange: refreshShop }, { dev: import.meta.env.DEV });
+
+// Переключатель стилей (только разработка) — сравнить варианты графики
+if (import.meta.env.DEV && !query.has('demo')) {
+  const bar = document.createElement('div');
+  bar.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:10;display:flex;gap:4px;font:600 12px system-ui;';
+  const names = { tex: '1 Текстура', lit: '2 Шейдер', '3d': '3 3D' };
+  const btns = {};
+  const paint = () => {
+    for (const [k, b] of Object.entries(btns)) {
+      b.style.background = k === gfxStyle ? '#F26B3A' : 'rgba(255,255,255,0.85)';
+      b.style.color = k === gfxStyle ? '#fff' : '#5B3A2E';
+    }
+  };
+  for (const k of Object.keys(names)) {
+    const b = document.createElement('button');
+    b.textContent = names[k];
+    b.style.cssText = 'border:0;border-radius:10px;padding:6px 9px;box-shadow:0 2px 4px rgba(0,0,0,.2);cursor:pointer;';
+    b.onclick = () => {
+      setStyle(k);
+      paint();
+    };
+    btns[k] = b;
+    bar.appendChild(b);
+  }
+  paint();
+  document.body.appendChild(bar);
+}
 
 if (import.meta.env.DEV) {
   // Ручное время: advance(ms) крутит симуляцию шагами по 1/fps (тесты, запись ролика)
@@ -538,6 +607,7 @@ if (import.meta.env.DEV) {
     },
     render: () => render(clock()),
     glCanvas,
+    setStyle,
     setView(v) {
       view = v;
       resize();
