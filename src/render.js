@@ -135,6 +135,124 @@ function mix(a, b, t) {
   return 'rgb(' + pa.map((v, i) => Math.round(v + (pb[i] - v) * t)).join(',') + ')';
 }
 
+// ---------- Мультяшный набор интерфейса (тот же язык, что у верёвок и колец) ----------
+// Тёмный контур, тень одной ступенькой снизу, белый блик-штрих, у кнопок — нижний край.
+
+const UI = CFG.ui;
+const TOON = C.toon;
+
+function woolToon(i) {
+  const w = CFG.wool[i];
+  return { main: w.main, shade: mix(w.main, w.dark, 0.55), dark: w.dark };
+}
+
+// shape(dx, dy) строит путь формы со сдвигом; h — высота формы (для ступеньки тени)
+function toon(ctx, shape, h, col, { depth = UI.depth, pressed = false, gloss = null, ink = UI.ink } = {}) {
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = C.outline;
+  ctx.lineWidth = ink;
+  if (depth > 0) {
+    shape(0, depth);
+    ctx.fillStyle = col.dark;
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.translate(0, pressed ? depth * 0.6 : 0);
+  shape(0, 0);
+  ctx.fillStyle = col.shade;
+  ctx.fill();
+  ctx.save();
+  shape(0, 0);
+  ctx.clip();
+  shape(0, -Math.min(h * UI.shadeK, UI.shadeMax));
+  ctx.fillStyle = col.main;
+  ctx.fill();
+  ctx.restore();
+  if (gloss) gloss(ctx);
+  ctx.strokeStyle = C.outline;
+  ctx.lineWidth = ink;
+  shape(0, 0);
+  ctx.stroke();
+  ctx.restore();
+}
+
+// Блик: короткий штрих и точка — как на кольцах
+function glossArc(x, y, r) {
+  return (g) => {
+    g.strokeStyle = 'rgba(255,255,255,0.9)';
+    g.lineWidth = Math.max(1.6, r * 0.15);
+    g.lineCap = 'round';
+    g.beginPath();
+    g.arc(x, y, r * 0.64, Math.PI * 1.08, Math.PI * 1.32);
+    g.stroke();
+    const a = Math.PI * 1.45;
+    g.beginPath();
+    g.arc(x, y, r * 0.64, a, a + 0.02);
+    g.stroke();
+  };
+}
+
+function glossLine(x, y, w) {
+  return (g) => {
+    g.strokeStyle = 'rgba(255,255,255,0.9)';
+    g.lineWidth = 2.6;
+    g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(x + w, y);
+    g.moveTo(x + w + 6, y);
+    g.lineTo(x + w + 6.5, y);
+    g.stroke();
+  };
+}
+
+function toonCircle(ctx, x, y, r, col, opts = {}) {
+  const shape = (dx, dy) => {
+    ctx.beginPath();
+    ctx.arc(x + dx, y + dy, r, 0, Math.PI * 2);
+  };
+  toon(ctx, shape, r * 2, col, { gloss: glossArc(x, y, r), ...opts });
+}
+
+function toonRect(ctx, x, y, w, h, rad, col, opts = {}) {
+  const shape = (dx, dy) => rrect(ctx, x + dx, y + dy, w, h, rad);
+  const gx = x + Math.max(rad * 0.75, 9);
+  toon(ctx, shape, h, col, { gloss: glossLine(gx, y + Math.max(5, Math.min(8, h * 0.22)), Math.min(w * 0.2, 24)), ...opts });
+}
+
+// Текст с тёмной обводкой (заголовки, надписи на цветных кнопках)
+function inkText(ctx, text, x, y, fill = '#FFFFFF', w = 4) {
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = C.outline;
+  ctx.lineWidth = w;
+  ctx.strokeText(text, x, y);
+  ctx.fillStyle = fill;
+  ctx.fillText(text, x, y);
+  ctx.restore();
+}
+
+// Утопленное место (полка, лоток) — как лунки на доске: плоско, с тенью сверху
+function recess(ctx, r, radius, danger = false) {
+  ctx.save();
+  rrect(ctx, r.x, r.y, r.w, r.h, radius);
+  ctx.fillStyle = C.recessEdge;
+  ctx.fill();
+  ctx.clip();
+  rrect(ctx, r.x, r.y + 4, r.w, r.h, radius);
+  ctx.fillStyle = C.recess;
+  ctx.fill();
+  ctx.restore();
+  if (danger) {
+    ctx.strokeStyle = C.danger;
+    ctx.lineWidth = 2.5;
+    rrect(ctx, r.x, r.y, r.w, r.h, radius);
+    ctx.stroke();
+  }
+}
+
 // Полосы «трубки» от края к середине: тёмный край → основной → светлая середина
 function tubeBands(wool) {
   return [
@@ -377,6 +495,7 @@ function cylinderGradient(ctx, x, w, wool) {
 
 function drawSpool(ctx, s, amount, spin) {
   const wool = CFG.wool[s.color];
+  const col = woolToon(s.color);
   const fw = 54;
   const fh = 10;
   const coreH = 46;
@@ -384,114 +503,116 @@ function drawSpool(ctx, s, amount, spin) {
   // тень
   ctx.fillStyle = C.spoolShadow;
   ctx.beginPath();
-  ctx.ellipse(s.x + 2, top + coreH + fh + 1, fw * 0.46, 3.5, 0, 0, Math.PI * 2);
-  ctx.fill();
-  // сердечник
-  const cg = ctx.createLinearGradient(s.x - 10, 0, s.x + 10, 0);
-  cg.addColorStop(0, C.spoolWoodDark);
-  cg.addColorStop(0.5, C.spoolCore);
-  cg.addColorStop(1, C.spoolWoodDark);
-  ctx.fillStyle = cg;
-  ctx.fillRect(s.x - 10, top, 20, coreH);
-  // нитка: даже пустая катушка обмотана тонким слоем, чтобы был виден цвет
-  const tw = 24 + Math.min(1, amount) * 22;
-  ctx.fillStyle = cylinderGradient(ctx, s.x, tw, wool);
-  rrect(ctx, s.x - tw / 2, top + 2, tw, coreH - 4, 6);
+  ctx.ellipse(s.x + 2, top + coreH + fh + 2, fw * 0.46, 3.5, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.save();
-  rrect(ctx, s.x - tw / 2, top + 2, tw, coreH - 4, 6);
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = C.outline;
+  // сердечник
+  ctx.lineWidth = 2;
+  rrect(ctx, s.x - 10, top, 20, coreH, 3);
+  ctx.fillStyle = TOON.wood.shade;
+  ctx.fill();
+  ctx.stroke();
+  // нитка: даже пустая катушка обмотана тонким слоем, чтобы был виден цвет
+  const tw = 24 + Math.min(1, amount) * 22;
+  const th = coreH - 4;
+  const tx = s.x - tw / 2;
+  const ty = top + 2;
+  rrect(ctx, tx, ty, tw, th, 6);
+  ctx.fillStyle = col.main;
+  ctx.fill();
+  ctx.save();
   ctx.clip();
+  // тень ступенькой справа
+  ctx.fillStyle = col.shade;
+  ctx.fillRect(s.x + tw * 0.2, ty, tw, th);
+  // витки
   ctx.strokeStyle = wool.dark;
-  ctx.globalAlpha = 0.45;
-  ctx.lineWidth = 1.3;
+  ctx.globalAlpha = 0.5;
+  ctx.lineWidth = 1.4;
   const step = 4.5;
   const off = (spin * 3) % step;
   for (let y = top - 4 + off; y < top + coreH + 4; y += step) {
     ctx.beginPath();
-    ctx.moveTo(s.x - tw / 2, y);
-    ctx.lineTo(s.x + tw / 2, y + 3);
+    ctx.moveTo(tx, y);
+    ctx.lineTo(tx + tw, y + 3);
     ctx.stroke();
   }
+  // блик-штрих
+  ctx.globalAlpha = 0.9;
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.lineWidth = 2.6;
+  ctx.lineCap = 'round';
+  const gx = tx + Math.max(6, tw * 0.22);
+  ctx.beginPath();
+  ctx.moveTo(gx, ty + 7);
+  ctx.lineTo(gx, ty + th * 0.48);
+  ctx.moveTo(gx, ty + th * 0.48 + 6);
+  ctx.lineTo(gx, ty + th * 0.48 + 6.5);
+  ctx.stroke();
   ctx.restore();
-  ctx.globalAlpha = 1;
+  ctx.lineWidth = UI.ink;
+  rrect(ctx, tx, ty, tw, th, 6);
+  ctx.stroke();
+  ctx.restore();
   // щёчки
-  for (const fy of [top - fh, top + coreH]) {
-    const g = ctx.createLinearGradient(0, fy, 0, fy + fh);
-    g.addColorStop(0, C.spoolWoodLight);
-    g.addColorStop(1, C.spoolWood);
-    ctx.fillStyle = g;
-    ctx.strokeStyle = C.spoolWoodDark;
-    ctx.lineWidth = 1;
-    rrect(ctx, s.x - fw / 2, fy, fw, fh, 4);
-    ctx.fill();
-    ctx.stroke();
-  }
+  for (const fy of [top - fh, top + coreH]) toonRect(ctx, s.x - fw / 2, fy, fw, fh, 4, TOON.wood, { depth: 0, gloss: false, ink: 2 });
 }
 
 function drawCoil(ctx, x, y, colorIdx, r = 12) {
   const wool = CFG.wool[colorIdx];
-  const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.15, x, y, r);
-  g.addColorStop(0, wool.light);
-  g.addColorStop(0.5, wool.main);
-  g.addColorStop(1, wool.dark);
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.clip();
-  ctx.strokeStyle = wool.dark;
-  ctx.globalAlpha = 0.5;
-  ctx.lineWidth = 1.3;
-  for (let k = -2; k <= 2; k++) {
+  const shape = (dx, dy) => {
     ctx.beginPath();
-    ctx.ellipse(x + k * r * 0.18, y, r * 0.35, r * 1.1, 0.6, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-  ctx.globalAlpha = 0.6;
-  ctx.strokeStyle = wool.light;
-  ctx.beginPath();
-  ctx.ellipse(x, y, r * 1.0, r * 0.3, -0.4, Math.PI * 1.05, Math.PI * 1.85);
-  ctx.stroke();
-  ctx.restore();
-  ctx.globalAlpha = 1;
+    ctx.arc(x + dx, y + dy, r, 0, Math.PI * 2);
+  };
+  const gloss = glossArc(x, y, r);
+  toon(ctx, shape, r * 2, woolToon(colorIdx), {
+    depth: 0,
+    ink: Math.min(UI.ink, r * 0.2),
+    gloss: (g) => {
+      // витки клубка
+      g.save();
+      shape(0, 0);
+      g.clip();
+      g.strokeStyle = wool.dark;
+      g.globalAlpha = 0.55;
+      g.lineWidth = 1.3;
+      for (let k = -2; k <= 2; k++) {
+        g.beginPath();
+        g.ellipse(x + k * r * 0.2, y, r * 0.35, r * 1.1, 0.6, 0, Math.PI * 2);
+        g.stroke();
+      }
+      g.restore();
+      gloss(g);
+    },
+  });
 }
 
 function drawWell(ctx, x, y, r, danger) {
-  const g = ctx.createRadialGradient(x, y - r * 0.4, r * 0.2, x, y, r);
-  g.addColorStop(0, C.wellDeep);
-  g.addColorStop(1, C.well);
-  ctx.fillStyle = g;
+  // как лунка на доске: плоская, с тенью сверху
+  ctx.save();
   ctx.beginPath();
   ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = C.recessEdge;
   ctx.fill();
-  ctx.strokeStyle = danger ? C.danger : C.wellRim;
-  ctx.lineWidth = danger ? 2.5 : 1.5;
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(255,255,255,0.55)';
-  ctx.lineWidth = 1.2;
+  ctx.clip();
   ctx.beginPath();
-  ctx.arc(x, y, r + 1.5, Math.PI * 0.15, Math.PI * 0.85);
-  ctx.stroke();
+  ctx.arc(x, y + r * 0.2, r, 0, Math.PI * 2);
+  ctx.fillStyle = C.toonHole;
+  ctx.fill();
+  ctx.restore();
+  if (danger) {
+    ctx.strokeStyle = C.danger;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
 }
 
-function roundButton(ctx, x, y, r, pressed, col = null) {
-  ctx.fillStyle = col ? col[2] : C.btnShadow;
-  ctx.beginPath();
-  ctx.arc(x, y + 4, r, 0, Math.PI * 2);
-  ctx.fill();
-  const g = ctx.createLinearGradient(0, y - r, 0, y + r);
-  g.addColorStop(0, col ? col[0] : C.btnTop);
-  g.addColorStop(1, col ? col[1] : C.btnBottom);
-  ctx.fillStyle = g;
-  ctx.strokeStyle = col ? 'rgba(255,255,255,0.6)' : C.btnRim;
-  ctx.lineWidth = col ? 2 : 1.5;
-  ctx.beginPath();
-  ctx.arc(x, y + (pressed ? 2 : 0), r, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
+function roundButton(ctx, x, y, r, pressed, col = TOON.cream) {
+  toonCircle(ctx, x, y, r, col, { pressed });
 }
 
 function icon(ctx, key, x, y, s = 1, color = C.icon) {
@@ -597,49 +718,46 @@ function icon(ctx, key, x, y, s = 1, color = C.icon) {
   ctx.restore();
 }
 
-function badge(ctx, x, y, text, color) {
-  ctx.font = `700 12px ${FONT}`;
+function badge(ctx, x, y, text, col) {
+  ctx.font = `900 12px ${FONT}`;
   const w = Math.max(20, ctx.measureText(text).width + 10);
-  ctx.fillStyle = color;
-  ctx.strokeStyle = '#FFF7EA';
-  ctx.lineWidth = 2;
-  rrect(ctx, x - w / 2, y - 10, w, 20, 10);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = '#FFFFFF';
+  toonRect(ctx, x - w / 2, y - 10, w, 20, 10, col, { depth: 0, gloss: false, ink: 2 });
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, x, y + 0.5);
+  inkText(ctx, text, x, y + 0.5, '#FFFFFF', 3);
 }
 
 const BOOSTER_LABEL = { undo: 'Отмена', slot: '+1 место', scissors: 'Ножницы' };
 
 function drawBoosters(ctx, S, L, now) {
-  if (!S.recording) panel(ctx, L.dock, C.dock, C.shelfRim, 26, false);
   for (const b of L.boosters) {
     const count = S.inv[b.key];
     const enabled = S.boosterEnabled(b.key);
     const active = b.key === 'scissors' && S.cutMode;
-    ctx.globalAlpha = enabled || active ? 1 : 0.45;
+    ctx.globalAlpha = enabled || active ? 1 : 0.55;
     if (active) {
-      const p = 0.5 + 0.5 * Math.sin(now / 160);
-      ctx.strokeStyle = C.accent;
-      ctx.lineWidth = 3 + p * 2;
+      // пунктирное кольцо вокруг — «режим ножниц»
+      ctx.save();
+      ctx.strokeStyle = C.outline;
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([6, 6]);
+      ctx.lineDashOffset = -now / 40;
       ctx.beginPath();
-      ctx.arc(b.x, b.y, b.r + 6 + p * 2, 0, Math.PI * 2);
+      ctx.arc(b.x, b.y + 2, b.r + 8, 0, Math.PI * 2);
       ctx.stroke();
+      ctx.restore();
     }
-    roundButton(ctx, b.x, b.y, b.r, active, C.boosterColors[b.key]);
-    icon(ctx, b.key, b.x, b.y + (active ? 2 : 0), 1.1, '#FFFFFF');
+    roundButton(ctx, b.x, b.y, b.r, active, active ? TOON.orange : TOON.cream);
+    icon(ctx, b.key, b.x, b.y + (active ? UI.depth * 0.6 : 0), 1.1, active ? '#FFFFFF' : C.outline);
     ctx.globalAlpha = 1;
     // пусто — зелёный «+»: тап откроет магазин
-    if (count > 0) badge(ctx, b.x + b.r * 0.78, b.y - b.r * 0.78, String(count), C.badge);
-    else badge(ctx, b.x + b.r * 0.78, b.y - b.r * 0.78, '+', C.toggleOn);
-    ctx.fillStyle = enabled || active ? C.text : C.textSoft;
+    if (count > 0) badge(ctx, b.x + b.r * 0.8, b.y - b.r * 0.75, String(count), TOON.orange);
+    else badge(ctx, b.x + b.r * 0.8, b.y - b.r * 0.75, '+', TOON.green);
+    ctx.fillStyle = enabled || active ? C.inkText : C.textSoft;
     ctx.font = `800 12px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(BOOSTER_LABEL[b.key], b.x, b.y + b.r + 15);
+    ctx.fillText(BOOSTER_LABEL[b.key], b.x, b.y + b.r + 17);
   }
 }
 
@@ -692,12 +810,7 @@ function card(ctx, L, alpha, top, h) {
   const dy = (1 - easeBack(alpha)) * 30;
   ctx.save();
   ctx.translate(0, dy);
-  ctx.shadowColor = C.boardShadow;
-  ctx.shadowBlur = 24;
-  ctx.shadowOffsetY = 8;
-  ctx.fillStyle = C.card;
-  rrect(ctx, x, top, w, h, 22);
-  ctx.fill();
+  toonRect(ctx, x, top, w, h, 22, TOON.cream, { depth: 6, ink: 3 });
   ctx.restore();
   return dy;
 }
@@ -711,23 +824,22 @@ export const winButtonsTop = (L) => L.H / 2 + 30;
 export const loseButtonsTop = (L) => L.H / 2 - 50;
 
 function drawCoin(ctx, x, y, r) {
-  const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.35, r * 0.1, x, y, r);
-  g.addColorStop(0, C.coinLight);
-  g.addColorStop(0.6, C.coin);
-  g.addColorStop(1, C.coinDark);
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = C.coinDark;
-  ctx.lineWidth = Math.max(1, r * 0.14);
-  ctx.beginPath();
-  ctx.arc(x, y, r * 0.66, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.fillStyle = 'rgba(255,255,255,0.8)';
-  ctx.beginPath();
-  ctx.ellipse(x - r * 0.3, y - r * 0.38, r * 0.28, r * 0.16, -0.5, 0, Math.PI * 2);
-  ctx.fill();
+  const ink = Math.min(2.2, r * 0.2);
+  toon(ctx, (dx, dy) => {
+    ctx.beginPath();
+    ctx.arc(x + dx, y + dy, r, 0, Math.PI * 2);
+  }, r * 2, TOON.coin, {
+    depth: 0,
+    ink,
+    gloss: (g) => {
+      g.strokeStyle = TOON.coin.dark;
+      g.lineWidth = Math.max(1, r * 0.12);
+      g.beginPath();
+      g.arc(x, y, r * 0.6, 0, Math.PI * 2);
+      g.stroke();
+      glossArc(x, y, r * 1.25)(g);
+    },
+  });
 }
 
 // Обрезать текст многоточием по ширине
@@ -739,53 +851,50 @@ function fitText(ctx, text, maxW) {
 }
 
 function playIcon(ctx, x, y, s, color) {
+  ctx.save();
   ctx.fillStyle = color;
+  ctx.strokeStyle = C.outline;
+  ctx.lineWidth = 2;
+  ctx.lineJoin = 'round';
   rrect(ctx, x - s, y - s * 0.72, s * 2, s * 1.44, s * 0.35);
   ctx.fill();
-  ctx.fillStyle = C.primaryBottom;
+  ctx.stroke();
+  ctx.fillStyle = C.outline;
   ctx.beginPath();
   ctx.moveTo(x - s * 0.3, y - s * 0.42);
   ctx.lineTo(x + s * 0.48, y);
   ctx.lineTo(x - s * 0.3, y + s * 0.42);
   ctx.closePath();
   ctx.fill();
+  ctx.restore();
 }
 
 // Кнопка-плашка: primary — оранжевая; ad — с иконкой «смотреть»; coins — цена в монетах
 function pillButton(ctx, b, label, { primary = false, ad = false, enabled = true, badgeText = null, coins = null } = {}) {
   const a0 = ctx.globalAlpha;
-  ctx.globalAlpha = a0 * (enabled ? 1 : 0.45);
-  ctx.fillStyle = C.btnShadow;
-  rrect(ctx, b.x, b.y + 3, b.w, b.h, 14);
-  ctx.fill();
-  const g = ctx.createLinearGradient(0, b.y, 0, b.y + b.h);
-  g.addColorStop(0, primary ? C.primaryTop : C.btnTop);
-  g.addColorStop(1, primary ? C.primaryBottom : C.btnBottom);
-  ctx.fillStyle = g;
-  rrect(ctx, b.x, b.y, b.w, b.h, 14);
-  ctx.fill();
-  ctx.fillStyle = primary ? '#FFFFFF' : C.text;
-  ctx.font = `700 ${b.h < 40 ? 14 : 16}px ${FONT}`;
+  ctx.globalAlpha = a0 * (enabled ? 1 : 0.5);
+  toonRect(ctx, b.x, b.y, b.w, b.h, 14, primary ? TOON.orange : TOON.cream);
+  const txt = (t, x, y) => (primary ? inkText(ctx, t, x, y, '#FFFFFF', 4) : ((ctx.fillStyle = C.inkText), ctx.fillText(t, x, y)));
+  ctx.font = `900 ${b.h < 40 ? 14 : 16}px ${FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   let cx = b.x + b.w / 2;
+  const cy = b.y + b.h / 2 - 1;
   if (ad) {
     const lw = ctx.measureText(label).width;
     const total = 22 + 8 + lw;
     const ix = b.x + (b.w - total) / 2 + 11;
-    playIcon(ctx, ix, b.y + b.h / 2, 10, primary ? '#FFFFFF' : C.primaryTop);
+    playIcon(ctx, ix, cy, 10, '#FFFFFF');
     cx = ix + 11 + 8 + lw / 2;
-    ctx.fillStyle = primary ? '#FFFFFF' : C.text;
   }
   if (coins !== null) {
     const tw = ctx.measureText(String(coins)).width;
-    drawCoin(ctx, cx - tw / 2 - 6, b.y + b.h / 2, 8);
-    ctx.fillStyle = primary ? '#FFFFFF' : C.text;
-    ctx.fillText(String(coins), cx + 6, b.y + b.h / 2 + 1);
+    drawCoin(ctx, cx - tw / 2 - 6, cy, 8);
+    txt(String(coins), cx + 6, cy + 1);
   } else {
-    ctx.fillText(label, cx - (badgeText !== null ? 10 : 0), b.y + b.h / 2 + 1);
+    txt(label, cx - (badgeText !== null ? 10 : 0), cy + 1);
   }
-  if (badgeText !== null) badge(ctx, b.x + b.w - 26, b.y + b.h / 2, badgeText, badgeText !== '0' ? C.badge : C.badgeEmpty);
+  if (badgeText !== null) badge(ctx, b.x + b.w - 26, cy, badgeText, badgeText !== '0' ? TOON.red : TOON.cream);
   ctx.globalAlpha = a0;
 }
 
@@ -798,20 +907,19 @@ function drawWin(ctx, S, L, now) {
   ctx.save();
   ctx.translate(0, dy);
   CFG.wool.slice(0, 3).forEach((w, i) => drawCoil(ctx, L.W / 2 + (i - 1) * 34, top + 42 + (i === 1 ? -6 : 0), [0, 2, 1][i], 14));
-  ctx.fillStyle = C.text;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = `800 32px ${FONT}`;
-  ctx.fillText('Распутано!', L.W / 2, top + 96);
+  ctx.font = `900 34px ${FONT}`;
+  inkText(ctx, 'Распутано!', L.W / 2, top + 96, TOON.orange.main, 6);
   ctx.fillStyle = C.textSoft;
-  ctx.font = `600 15px ${FONT}`;
-  ctx.fillText('Уровень ' + S.level.n + ' пройден', L.W / 2, top + 126);
+  ctx.font = `700 15px ${FONT}`;
+  ctx.fillText('Уровень ' + S.level.n + ' пройден', L.W / 2, top + 128);
   // награда
-  ctx.font = `800 24px ${FONT}`;
+  ctx.font = `900 24px ${FONT}`;
   const txt = '+' + S.winCoins;
   const tw = ctx.measureText(txt).width;
   drawCoin(ctx, L.W / 2 - tw / 2 - 10, top + 162, 13);
-  ctx.fillStyle = C.coinDark;
+  ctx.fillStyle = C.inkText;
   ctx.fillText(txt, L.W / 2 + 10, top + 163);
   for (const b of buttons) {
     if (b.key === 'x3') pillButton(ctx, b, 'Забрать ×' + CFG.economy.winAdMultiplier, { primary: true, ad: true });
@@ -829,14 +937,13 @@ function drawLose(ctx, S, L, now) {
   const dy = card(ctx, L, a, top, 112 + buttons.length * 58 + 10);
   ctx.save();
   ctx.translate(0, dy);
-  ctx.fillStyle = C.text;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = `800 28px ${FONT}`;
-  ctx.fillText('Ходы закончились', L.W / 2, top + 44);
+  ctx.font = `900 28px ${FONT}`;
+  inkText(ctx, 'Ходы закончились', L.W / 2, top + 44, TOON.red.main, 5);
   ctx.fillStyle = C.textSoft;
-  ctx.font = `600 15px ${FONT}`;
-  ctx.fillText('Возьми ещё ходов или начни заново', L.W / 2, top + 76);
+  ctx.font = `700 15px ${FONT}`;
+  ctx.fillText('Возьми ещё ходов или начни заново', L.W / 2, top + 78);
   for (const b of buttons) {
     if (b.key === 'adMoves') pillButton(ctx, b, '+' + CFG.untangle.adMoves + ' ходов бесплатно', { primary: true, ad: true });
     else if (b.key === 'restart') pillButton(ctx, b, 'Начать заново');
@@ -853,31 +960,26 @@ function drawLose(ctx, S, L, now) {
 
 function drawCoinsPill(ctx, S, L) {
   const b = L.coinsBtn;
-  ctx.fillStyle = C.btnShadow;
-  rrect(ctx, b.x, b.y + 3, b.w, b.h, b.h / 2);
-  ctx.fill();
-  ctx.fillStyle = '#FFFFFF';
-  rrect(ctx, b.x, b.y, b.w, b.h, b.h / 2);
-  ctx.fill();
-  drawCoin(ctx, b.x + 16, b.y + b.h / 2, 10);
-  ctx.fillStyle = C.text;
-  ctx.font = `800 15px ${FONT}`;
+  toonRect(ctx, b.x, b.y, b.w, b.h, b.h / 2, TOON.cream, { depth: 3, gloss: false });
+  drawCoin(ctx, b.x + 17, b.y + b.h / 2, 10);
+  ctx.fillStyle = C.inkText;
+  ctx.font = `900 15px ${FONT}`;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   const t = S.coins > 99999 ? Math.floor(S.coins / 1000) + 'k' : String(S.coins);
-  ctx.fillText(t, b.x + 31, b.y + b.h / 2 + 1);
+  ctx.fillText(t, b.x + 32, b.y + b.h / 2 + 1);
   // «+» — открыть магазин
-  ctx.fillStyle = C.accent;
-  ctx.beginPath();
-  ctx.arc(b.x + b.w - 14, b.y + b.h / 2, 9, 0, Math.PI * 2);
-  ctx.fill();
+  const px = b.x + b.w - 15;
+  const py = b.y + b.h / 2;
+  toonCircle(ctx, px, py, 9, TOON.green, { depth: 0, ink: 2, gloss: false });
   ctx.strokeStyle = '#FFFFFF';
-  ctx.lineWidth = 2.2;
+  ctx.lineWidth = 2.6;
+  ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(b.x + b.w - 18.5, b.y + b.h / 2);
-  ctx.lineTo(b.x + b.w - 9.5, b.y + b.h / 2);
-  ctx.moveTo(b.x + b.w - 14, b.y + b.h / 2 - 4.5);
-  ctx.lineTo(b.x + b.w - 14, b.y + b.h / 2 + 4.5);
+  ctx.moveTo(px - 4, py);
+  ctx.lineTo(px + 4, py);
+  ctx.moveTo(px, py - 4);
+  ctx.lineTo(px, py + 4);
   ctx.stroke();
 }
 
@@ -920,17 +1022,7 @@ export function shopLayout(L, shop) {
 }
 
 function rowIconCircle(ctx, x, y, col) {
-  ctx.fillStyle = col[2];
-  ctx.beginPath();
-  ctx.arc(x, y + 2, 19, 0, Math.PI * 2);
-  ctx.fill();
-  const g = ctx.createLinearGradient(0, y - 19, 0, y + 19);
-  g.addColorStop(0, col[0]);
-  g.addColorStop(1, col[1]);
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  ctx.arc(x, y, 19, 0, Math.PI * 2);
-  ctx.fill();
+  toonCircle(ctx, x, y, 19, col, { depth: 3 });
 }
 
 function drawShop(ctx, S, L, now) {
@@ -943,28 +1035,20 @@ function drawShop(ctx, S, L, now) {
   ctx.save();
   ctx.translate(sh.ox, sh.oy + (1 - easeBack(a)) * 24);
   ctx.scale(sh.k, sh.k);
-  ctx.save();
-  ctx.shadowColor = C.boardShadow;
-  ctx.shadowBlur = 24;
-  ctx.shadowOffsetY = 8;
-  ctx.fillStyle = C.card;
-  rrect(ctx, 0, 0, sh.w, sh.h, 24);
-  ctx.fill();
-  ctx.restore();
+  toonRect(ctx, 0, 0, sh.w, sh.h, 24, TOON.cream, { depth: 6, ink: 3, gloss: false });
   // заголовок и баланс
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = C.text;
-  ctx.font = `800 24px ${FONT}`;
-  ctx.fillText('Магазин', sh.w / 2, 32);
+  ctx.font = `900 26px ${FONT}`;
+  inkText(ctx, 'Магазин', sh.w / 2, 32, TOON.orange.main, 5);
   ctx.font = `800 22px ${FONT}`;
   const bal = String(S.coins);
   const bw = ctx.measureText(bal).width;
   drawCoin(ctx, sh.w / 2 - bw / 2 - 10, 66, 12);
-  ctx.fillStyle = C.coinDark;
+  ctx.fillStyle = C.inkText;
   ctx.fillText(bal, sh.w / 2 + 10, 67);
   roundButton(ctx, sh.close.x, sh.close.y, 16, false);
-  ctx.strokeStyle = C.icon;
+  ctx.strokeStyle = C.outline;
   ctx.lineWidth = 2.6;
   ctx.lineCap = 'round';
   ctx.beginPath();
@@ -987,7 +1071,7 @@ function drawShop(ctx, S, L, now) {
       ctx.fillText('Восстановить покупки', sh.w / 2, r.y + r.h / 2);
       continue;
     }
-    ctx.fillStyle = C.rowBg;
+    ctx.fillStyle = C.recess;
     rrect(ctx, r.x, r.y, r.w, r.h, 14);
     ctx.fill();
     const cy = r.y + r.h / 2;
@@ -995,8 +1079,8 @@ function drawShop(ctx, S, L, now) {
     let title = '';
     let sub = '';
     if (r.kind === 'booster') {
-      rowIconCircle(ctx, r.x + 30, cy, C.boosterColors[r.key]);
-      icon(ctx, r.key, r.x + 30, cy, 0.8, '#FFFFFF');
+      rowIconCircle(ctx, r.x + 30, cy, TOON.cream);
+      icon(ctx, r.key, r.x + 30, cy, 0.8, C.outline);
       title = SHOP_BOOSTER_TITLE[r.key];
       sub = 'У тебя: ' + S.inv[r.key];
       const price = CFG.economy.prices[r.key];
@@ -1009,23 +1093,21 @@ function drawShop(ctx, S, L, now) {
     } else {
       const it = S.shop.items.find((p) => p.id === r.id);
       if (it.id === 'no_ads') {
-        rowIconCircle(ctx, r.x + 30, cy, C.boosterColors.undo);
-        ctx.fillStyle = '#FFFFFF';
+        rowIconCircle(ctx, r.x + 30, cy, TOON.red);
         ctx.font = `900 13px ${FONT}`;
         ctx.textAlign = 'center';
-        ctx.fillText('AD', r.x + 30, cy + 1);
-        ctx.strokeStyle = '#FFFFFF';
+        inkText(ctx, 'AD', r.x + 30, cy + 1, '#FFFFFF', 3);
+        ctx.strokeStyle = C.outline;
         ctx.lineWidth = 2.4;
         ctx.beginPath();
         ctx.moveTo(r.x + 18, cy + 12);
         ctx.lineTo(r.x + 42, cy - 12);
         ctx.stroke();
       } else if (it.id === 'starter_pack') {
-        rowIconCircle(ctx, r.x + 30, cy, C.boosterColors.scissors);
-        ctx.fillStyle = '#FFFFFF';
+        rowIconCircle(ctx, r.x + 30, cy, TOON.orange);
         ctx.font = `900 18px ${FONT}`;
         ctx.textAlign = 'center';
-        ctx.fillText('★', r.x + 30, cy + 1);
+        inkText(ctx, '★', r.x + 30, cy + 1, '#FFFFFF', 3);
       } else {
         const n = it.id === 'coins_small' ? 1 : it.id === 'coins_big' ? 2 : 3;
         for (let i = 0; i < n; i++) drawCoin(ctx, r.x + 30 + (i - (n - 1) / 2) * 7, cy - i * 3 + (n - 1), 14);
@@ -1055,13 +1137,13 @@ function drawToast(ctx, S, L, now) {
   if (t >= 1) return;
   const alpha = Math.min(1, t * 8, (1 - t) * 5);
   ctx.globalAlpha = alpha;
-  ctx.font = `700 15px ${FONT}`;
+  ctx.font = `800 15px ${FONT}`;
   const w = ctx.measureText(S.toast.text).width + 32;
   const y = L.boosters[0].y - L.boosters[0].r - 34;
-  ctx.fillStyle = C.toast;
+  ctx.fillStyle = C.outline;
   rrect(ctx, L.W / 2 - w / 2, y - 18, w, 36, 18);
   ctx.fill();
-  ctx.fillStyle = '#FFFFFF';
+  ctx.fillStyle = TOON.cream.main;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(S.toast.text, L.W / 2, y + 1);
@@ -1103,17 +1185,8 @@ function drawCaption(ctx, L, cap, now) {
   const sc = 0.85 + 0.15 * easeBack(Math.min(1, (now - cap.from) / 300));
   ctx.translate(L.W / 2, y);
   ctx.scale(sc, sc);
-  ctx.fillStyle = C.btnShadow;
-  rrect(ctx, -w / 2, -26 + 4, w, 52, 26);
-  ctx.fill();
-  const g = ctx.createLinearGradient(0, -26, 0, 26);
-  g.addColorStop(0, C.pillTop);
-  g.addColorStop(1, C.pillBottom);
-  ctx.fillStyle = g;
-  rrect(ctx, -w / 2, -26, w, 52, 26);
-  ctx.fill();
-  ctx.fillStyle = '#FFFFFF';
-  ctx.fillText(cap.text, 0, 2);
+  toonRect(ctx, -w / 2, -28, w, 52, 26, TOON.orange, { depth: 5, ink: 3 });
+  inkText(ctx, cap.text, 0, 0, '#FFFFFF', 6);
   ctx.restore();
 }
 
@@ -1377,45 +1450,24 @@ function drawTutorial(ctx, S, L, now) {
   ctx.fill();
   ctx.restore();
   // подпись над доской
-  const text = 'Перетащи конец верёвки на свободную лунку';
+  hintPill(ctx, L, 'Перетащи конец верёвки на свободную лунку', L.by - CFG.boardFrame - 18);
+}
+
+// Плашка-подпись над доской (обучение, режим ножниц)
+function hintPill(ctx, L, text, cy) {
   ctx.font = `800 14px ${FONT}`;
   const w = Math.min(L.W - 24, ctx.measureText(text).width + 28);
-  const cy = L.by - CFG.boardFrame - 18;
-  ctx.fillStyle = C.btnShadow;
-  rrect(ctx, L.W / 2 - w / 2, cy - 14 + 3, w, 30, 15);
-  ctx.fill();
-  ctx.fillStyle = C.accent;
-  rrect(ctx, L.W / 2 - w / 2, cy - 14, w, 30, 15);
-  ctx.fill();
-  ctx.fillStyle = '#FFFFFF';
+  toonRect(ctx, L.W / 2 - w / 2, cy - 15, w, 30, 15, TOON.orange, { depth: 3, gloss: false });
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, L.W / 2, cy + 1);
+  inkText(ctx, text, L.W / 2, cy, '#FFFFFF', 3.5);
 }
 
 // ---------- Кадр ----------
 
 // ---------- Интерфейс: верх, полка, ходы, очередь, буфер, настройки ----------
 
-function panel(ctx, r, fill, rim, radius, shadow = true) {
-  if (shadow) {
-    ctx.fillStyle = C.btnShadow;
-    ctx.globalAlpha = 0.35;
-    rrect(ctx, r.x, r.y + 3, r.w, r.h, radius);
-    ctx.fill();
-    ctx.globalAlpha = 1;
-  }
-  ctx.fillStyle = fill;
-  rrect(ctx, r.x, r.y, r.w, r.h, radius);
-  ctx.fill();
-  if (rim) {
-    ctx.strokeStyle = rim;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-  }
-}
-
-function gearIcon(ctx, x, y, color = C.icon) {
+function gearIcon(ctx, x, y, color = C.outline) {
   ctx.save();
   ctx.translate(x, y);
   ctx.fillStyle = color;
@@ -1429,7 +1481,7 @@ function gearIcon(ctx, x, y, color = C.icon) {
   ctx.beginPath();
   ctx.arc(0, 0, 7.2, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = C.btnTop;
+  ctx.fillStyle = TOON.cream.main;
   ctx.beginPath();
   ctx.arc(0, 0, 3, 0, Math.PI * 2);
   ctx.fill();
@@ -1437,7 +1489,7 @@ function gearIcon(ctx, x, y, color = C.icon) {
 }
 
 function drawShelf(ctx, L) {
-  panel(ctx, L.shelf, C.shelf, C.shelfRim, 22, false);
+  recess(ctx, L.shelf, 22);
 }
 
 function drawHud(ctx, S, L) {
@@ -1452,30 +1504,19 @@ function drawHud(ctx, S, L) {
   const leftEdge = L.restart.x + L.restart.r + 8;
   const rightEdge = S.recording ? L.W - 14 : L.coinsBtn.x - 8;
   const cx = Math.max(leftEdge + lw / 2, Math.min(rightEdge - lw / 2, L.W / 2));
-  ctx.fillStyle = C.btnShadow;
-  rrect(ctx, cx - lw / 2, y - ph / 2 + 3, lw, ph, ph / 2);
-  ctx.fill();
-  const pg = ctx.createLinearGradient(0, y - ph / 2, 0, y + ph / 2);
-  pg.addColorStop(0, C.pillTop);
-  pg.addColorStop(1, C.pillBottom);
-  ctx.fillStyle = pg;
-  rrect(ctx, cx - lw / 2, y - ph / 2, lw, ph, ph / 2);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,0.55)';
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.fillStyle = '#FFFFFF';
+  toonRect(ctx, cx - lw / 2, y - ph / 2 - 2, lw, ph, ph / 2, TOON.orange);
+  ctx.font = `900 19px ${FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(label, cx, y + 1);
+  inkText(ctx, label, cx, y - 1, '#FFFFFF', 4.5);
   // при записи ролика настройки и монеты в кадр не попадают
   if (!S.recording) {
     roundButton(ctx, L.gearBtn.x, L.gearBtn.y, L.gearBtn.r, S.settingsOpen);
-    gearIcon(ctx, L.gearBtn.x, L.gearBtn.y + (S.settingsOpen ? 2 : 0));
+    gearIcon(ctx, L.gearBtn.x, L.gearBtn.y + (S.settingsOpen ? UI.depth * 0.6 : 0));
     drawCoinsPill(ctx, S, L);
   }
   roundButton(ctx, L.restart.x, L.restart.y, L.restart.r, false);
-  icon(ctx, 'restart', L.restart.x, L.restart.y, 0.95);
+  icon(ctx, 'restart', L.restart.x, L.restart.y, 0.95, C.outline);
 }
 
 function drawMovesCard(ctx, S, L, now) {
@@ -1486,84 +1527,86 @@ function drawMovesCard(ctx, S, L, now) {
   ctx.translate(r.x + r.w / 2, r.y + r.h / 2);
   ctx.scale(pulse, pulse);
   ctx.translate(-(r.x + r.w / 2), -(r.y + r.h / 2));
-  panel(ctx, r, low ? C.danger : '#FFFFFF', low ? 'rgba(255,255,255,0.7)' : C.btnRim, 16);
+  toonRect(ctx, r.x, r.y, r.w, r.h - UI.depth, 16, low ? TOON.red : TOON.cream);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = low ? 'rgba(255,255,255,0.9)' : C.textSoft;
-  ctx.font = `800 11px ${FONT}`;
+  ctx.font = `900 11px ${FONT}`;
+  ctx.fillStyle = low ? '#FFFFFF' : C.textSoft;
   ctx.fillText('ХОДЫ', r.x + r.w / 2, r.y + 17);
-  ctx.fillStyle = low ? '#FFFFFF' : C.text;
   ctx.font = `900 30px ${FONT}`;
-  ctx.fillText(String(S.movesLeft), r.x + r.w / 2, r.y + r.h / 2 + 9);
+  if (low) inkText(ctx, String(S.movesLeft), r.x + r.w / 2, r.y + r.h / 2 + 7, '#FFFFFF', 5);
+  else {
+    ctx.fillStyle = C.inkText;
+    ctx.fillText(String(S.movesLeft), r.x + r.w / 2, r.y + r.h / 2 + 7);
+  }
   ctx.restore();
 }
 
 function miniSpool(ctx, x, y, colorIdx) {
-  const wool = CFG.wool[colorIdx];
-  ctx.fillStyle = cylinderGradient(ctx, x, 16, wool);
+  ctx.save();
+  ctx.strokeStyle = C.outline;
+  ctx.lineWidth = 1.8;
+  ctx.lineJoin = 'round';
   rrect(ctx, x - 8, y - 9, 16, 18, 3);
+  ctx.fillStyle = CFG.wool[colorIdx].main;
   ctx.fill();
-  ctx.fillStyle = C.spoolWood;
-  ctx.strokeStyle = C.spoolWoodDark;
-  ctx.lineWidth = 1;
-  for (const fy of [y - 12, y + 8]) {
-    rrect(ctx, x - 11, fy, 22, 4.5, 2);
-    ctx.fill();
-    ctx.stroke();
-  }
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+  ctx.lineWidth = 2;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x - 4, y - 5);
+  ctx.lineTo(x - 4, y + 2);
+  ctx.stroke();
+  ctx.restore();
+  for (const fy of [y - 12, y + 8]) toonRect(ctx, x - 11, fy, 22, 4.5, 2, TOON.wood, { depth: 0, gloss: false, ink: 1.8 });
 }
 
 function drawQueueCard(ctx, bank, L) {
   const r = L.queueCard;
   const left = bank.queue.length - bank.qi;
-  panel(ctx, r, '#FFFFFF', C.btnRim, 16);
+  toonRect(ctx, r.x, r.y, r.w, r.h - UI.depth, 16, TOON.cream);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = C.textSoft;
-  ctx.font = `800 11px ${FONT}`;
+  ctx.font = `900 11px ${FONT}`;
   ctx.fillText('ДАЛЬШЕ', r.x + r.w / 2, r.y + 17);
   if (left > 0) {
     // следующая катушка из очереди и сколько их всего
-    miniSpool(ctx, r.x + r.w / 2 - 8, r.y + r.h / 2 + 10, bank.queue[bank.qi]);
-    ctx.fillStyle = C.text;
+    miniSpool(ctx, r.x + r.w / 2 - 8, r.y + r.h / 2 + 7, bank.queue[bank.qi]);
+    ctx.fillStyle = C.inkText;
     ctx.font = `900 15px ${FONT}`;
     ctx.textAlign = 'left';
-    ctx.fillText('×' + left, r.x + r.w / 2 + 5, r.y + r.h / 2 + 11);
+    ctx.fillText('×' + left, r.x + r.w / 2 + 5, r.y + r.h / 2 + 8);
   } else {
-    ctx.fillStyle = C.dropOk;
-    ctx.font = `900 20px ${FONT}`;
-    ctx.fillText('✓', r.x + r.w / 2, r.y + r.h / 2 + 10);
+    ctx.font = `900 22px ${FONT}`;
+    inkText(ctx, '✓', r.x + r.w / 2, r.y + r.h / 2 + 7, TOON.green.main, 4);
   }
 }
 
 function drawTray(ctx, L, danger) {
-  panel(ctx, L.tray, C.tray, danger ? C.danger : C.trayRim, L.tray.h / 2, false);
+  recess(ctx, L.tray, L.tray.h / 2, danger);
 }
 
 function toggle(ctx, x, y, on) {
   const w = 44;
   const h = 26;
-  ctx.fillStyle = on ? C.toggleOn : C.toggleOff;
-  rrect(ctx, x - w, y - h / 2, w, h, h / 2);
-  ctx.fill();
-  ctx.fillStyle = '#FFFFFF';
-  ctx.beginPath();
-  ctx.arc(on ? x - h / 2 : x - w + h / 2, y, h / 2 - 3, 0, Math.PI * 2);
-  ctx.fill();
+  toonRect(ctx, x - w, y - h / 2, w, h, h / 2, on ? TOON.green : TOON.cream, { depth: 0, gloss: false, ink: 2 });
+  toonCircle(ctx, on ? x - h / 2 : x - w + h / 2, y, h / 2 - 4, TOON.cream, { depth: 0, ink: 2, gloss: false });
 }
 
 function drawSettings(ctx, S, L) {
   const p = L.settingsPanel;
-  panel(ctx, p, C.card, C.btnRim, 18);
+  toonRect(ctx, p.x, p.y, p.w, p.h, 18, TOON.cream, { depth: 5, gloss: false });
   const names = { sound: 'Звук', vibro: 'Вибрация' };
   for (const row of p.rows) {
     const on = S.settings[row.key];
-    ctx.fillStyle = C.rowBg;
+    ctx.fillStyle = C.recess;
     rrect(ctx, row.x, row.y, row.w, row.h, 12);
     ctx.fill();
     const iconKey = row.key === 'sound' ? (on ? 'sound' : 'mute') : on ? 'vibro' : 'novibro';
-    icon(ctx, iconKey, row.x + 22, row.y + row.h / 2, 0.85);
-    ctx.fillStyle = C.text;
+    icon(ctx, iconKey, row.x + 22, row.y + row.h / 2, 0.85, C.outline);
+    ctx.fillStyle = C.inkText;
     ctx.font = `800 15px ${FONT}`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
@@ -1616,10 +1659,18 @@ export function draw(ctx, S, L, now) {
     // точки заполнения 3 шт.
     ctx.globalAlpha = alpha;
     for (let k = 0; k < cap; k++) {
-      ctx.fillStyle = k < sp.filled ? CFG.wool[sp.color].main : C.dotEmpty;
       ctx.beginPath();
       ctx.arc(pos.x + (k - (cap - 1) / 2) * 12, pos.y + dy + 42, 3.5, 0, Math.PI * 2);
-      ctx.fill();
+      if (k < sp.filled) {
+        ctx.fillStyle = CFG.wool[sp.color].main;
+        ctx.fill();
+        ctx.strokeStyle = C.outline;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = C.recessEdge;
+        ctx.fill();
+      }
     }
     ctx.globalAlpha = 1;
   });
@@ -1688,22 +1739,7 @@ export function draw(ctx, S, L, now) {
 
   drawBoosters(ctx, S, L, now);
   if (S.settingsOpen && !S.recording) drawSettings(ctx, S, L);
-  if (S.cutMode) {
-    ctx.font = `700 14px ${FONT}`;
-    const t = 'Выбери верёвку, чтобы разрезать';
-    const tw = ctx.measureText(t).width + 26;
-    const cy = L.by - CFG.boardFrame;
-    ctx.fillStyle = C.btnShadow;
-    rrect(ctx, L.W / 2 - tw / 2, cy - 13 + 3, tw, 28, 14);
-    ctx.fill();
-    ctx.fillStyle = C.accent;
-    rrect(ctx, L.W / 2 - tw / 2, cy - 13, tw, 28, 14);
-    ctx.fill();
-    ctx.fillStyle = '#FFFFFF';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(t, L.W / 2, cy + 1);
-  }
+  if (S.cutMode) hintPill(ctx, L, 'Выбери верёвку, чтобы разрезать', L.by - CFG.boardFrame);
 
   if (S.caption && now >= S.caption.from && now < S.caption.to) drawCaption(ctx, L, S.caption, now);
 

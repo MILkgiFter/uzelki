@@ -32,6 +32,11 @@ export const CFG = {
     settingsW: 210,
     sideCardW: 62,
     lowMoves: 2, // ходов осталось столько или меньше — счётчик краснеет и пульсирует
+    // Мультяшный стиль как у верёвок: тёмный контур, тень одной ступенькой, блик-штрих
+    ink: 2.5, // толщина контура, px
+    depth: 4, // «толщина» кнопки (нижний край), px
+    shadeK: 0.2, // на сколько поднята граница тени (доля высоты)
+    shadeMax: 7, // но не больше, px — у больших окон тень лишь полоской снизу
   },
 
   // Верёвки
@@ -304,6 +309,18 @@ export const CFG = {
     shadow: 'rgba(120, 60, 30, 0.3)',
     highlight: 'rgba(255, 255, 255, 0.95)',
     overlay: 'rgba(90, 40, 30, 0.7)',
+    // Мультяшные заливки интерфейса: main — свет, shade — тень, dark — нижний край
+    toon: {
+      cream: { main: '#FFF8EC', shade: '#F2E3C9', dark: '#D9BF98' },
+      orange: { main: '#FF8A2F', shade: '#EE7020', dark: '#B9500C' },
+      red: { main: '#FF4F6D', shade: '#EC3555', dark: '#A81D3A' },
+      green: { main: '#2BCB8A', shade: '#1BB074', dark: '#0E7A4F' },
+      coin: { main: '#FFCB3C', shade: '#F4AE1E', dark: '#C0820A' },
+      wood: { main: '#EDBB7E', shade: '#D9A060', dark: '#A86B37' },
+    },
+    recess: '#EBDDC6', // утопленные места: полка, лоток буфера (как лунки доски)
+    recessEdge: '#DCCAAE',
+    inkText: '#3A2A24',
   },
 
   // Цвета шерсти: основной, тёмный (контур), светлый (волокна)
