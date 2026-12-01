@@ -424,11 +424,19 @@ function buildLevel(S, L) {
     const nodes = shapes.get(rope.id);
     const pegs = ropePegs(rope, L);
     // у самого гвоздика верёвка уходит вниз, в отверстие шайбы
-    const holeR = L.cell * T().puckR * T().holeK * 1.4;
+    // у кольца верёвка уходит в отверстие ПОЛОГО: изгиб не круче её толщины,
+    // иначе трубка складывается сама в себя («гармошка» у конца)
+    const Rp = L.cell * T().puckR;
+    const zRim = hP + w / 2;
+    const r = w / 2;
+    // максимальная глубина при мягком изгибе (радиус изгиба ≥ радиуса верёвки)
+    const drop = Math.min(w * T().endDrop, (2 * Rp * Rp) / (Math.PI * Math.PI * r) * 0.9);
     for (const n of nodes) {
       for (const p of pegs) {
         const d = Math.hypot(n[0] - p[0], n[1] - p[1]);
-        if (d < holeR) n[2] = Math.min(n[2], hP + w / 2 - (hP + w * 0.6) * (1 - d / holeR));
+        if (d >= Rp) continue;
+        const k = (1 + Math.cos((Math.PI * d) / Rp)) / 2; // 1 в центре, 0 на краю
+        n[2] = Math.min(n[2], zRim - drop * k);
       }
     }
     const group = new THREE.Group();
@@ -436,6 +444,14 @@ function buildLevel(S, L) {
     const body = twistedRope(nodes.map(([x, y, z]) => new THREE.Vector3(x, -y, z)), w / 2, rope.color);
     group.add(body.group);
     mats.push(...body.mats);
+    // скруглённые концы: открытый срез трубки не виден
+    for (const n of [nodes[0], nodes[nodes.length - 1]]) {
+      const capMat = strandMaterial(rope.color, 1, w);
+      mats.push(capMat);
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(w * 0.5, 16, 12), capMat);
+      cap.position.set(n[0], -n[1], n[2]);
+      group.add(cap);
+    }
     for (const p of pegs) mats.push(addPuck(group, p, rope.color, L, 0));
     scene.add(group);
     ropes.set(rope.id, { group, mats });
