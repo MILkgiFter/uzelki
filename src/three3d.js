@@ -123,7 +123,7 @@ export function boardToScreen(x, y, z = 0) {
 }
 
 export const flyHeight = (L) => L.ropeW * T().flyLift;
-export const tapHeight = (L) => L.ropeW * 0.5;
+export const tapHeight = (L) => L.ropeW * (T().puckH + 0.2);
 
 // ---------- Материалы ----------
 
@@ -227,6 +227,75 @@ function strandPaths(pts, r, closed = false) {
 }
 
 const SHADES = [1, 0.9, 1.08];
+
+// Рисунок плетения (косые «ёлочкой» полосы) — повторяется вдоль трубки
+let braidTex = null;
+function braidTexture() {
+  if (braidTex) return braidTex;
+  const N = 128;
+  const c = document.createElement('canvas');
+  c.width = N;
+  c.height = N;
+  const g = c.getContext('2d');
+  g.fillStyle = '#FFFFFF';
+  g.fillRect(0, 0, N, N);
+  // половина окружности — полосы «/», другая — «\»: со стороны видно ёлочку плетения
+  for (let half = 0; half < 2; half++) {
+    g.save();
+    g.beginPath();
+    g.rect(0, half * N / 2, N, N / 2);
+    g.clip();
+    for (let k = -4; k < 8; k++) {
+      const x = k * (N / 4);
+      g.fillStyle = 'rgba(0,0,0,0.22)';
+      g.beginPath();
+      if (half === 0) {
+        g.moveTo(x, 0);
+        g.lineTo(x + N / 8, 0);
+        g.lineTo(x + N / 8 + N / 2, N / 2);
+        g.lineTo(x + N / 2, N / 2);
+      } else {
+        g.moveTo(x + N / 2, N / 2);
+        g.lineTo(x + N / 2 + N / 8, N / 2);
+        g.lineTo(x + N / 8, N);
+        g.lineTo(x, N);
+      }
+      g.closePath();
+      g.fill();
+    }
+    g.restore();
+  }
+  braidTex = new THREE.CanvasTexture(c);
+  braidTex.wrapS = THREE.RepeatWrapping;
+  braidTex.wrapT = THREE.RepeatWrapping;
+  braidTex.colorSpace = THREE.SRGBColorSpace;
+  return braidTex;
+}
+
+// Плетёная верёвка: одна гладкая трубка с рисунком плетения и тёмным контуром
+function braidRope(pts, r, colorIdx) {
+  const curve = new THREE.CatmullRomCurve3(pts);
+  const len = curve.getLength();
+  const tex = braidTexture().clone();
+  tex.needsUpdate = true;
+  tex.repeat.set(Math.max(1, len / (r * 2.4)), 1);
+  const mat = new THREE.MeshToonMaterial({
+    color: new THREE.Color(CFG.wool[colorIdx].main),
+    map: tex,
+    gradientMap: toonGradient(),
+    emissive: new THREE.Color(0xffffff),
+    emissiveIntensity: 0,
+  });
+  const seg = Math.max(24, Math.round(len / 2.5));
+  const group = new THREE.Group();
+  const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, seg, r, 16, false), mat);
+  tube.castShadow = true;
+  tube.receiveShadow = true;
+  group.add(tube);
+  const outline = new THREE.Mesh(new THREE.TubeGeometry(curve, seg, r * (1 + T().outline * 0.6), 16, false), outlineMat());
+  group.add(outline);
+  return { group, mats: [mat] };
+}
 
 // Свитая верёвка: группа из трёх прядей
 function twistedRope(pts, r, colorIdx, closed = false) {
@@ -342,29 +411,25 @@ function buildLevel(S, L) {
   const radii = new Map(order.filter((r) => r.twin !== undefined).map((r) => [r.id, w]));
   const ids = new Set(order.map((r) => r.id));
   const cross = new Map(order.map((r) => [r.id, (S.crossings.get(r.id) || []).filter((o) => ids.has(o))]));
-  const shapes = drape(paths, order.map((r) => r.id), cross, w / 2, radii);
-  for (const rope of order) if (rope.twin !== undefined && rope.id < rope.twin) twistPair(rope, order.find((x) => x.id === rope.twin), shapes, L, w);
   const Rp = L.cell * T().puckR;
   const hP = w * T().puckH;
+  // верёвки натянуты между верхушками шайб — «ложатся» на уровень их верха, а не на доску
+  const shapes = drape(paths, order.map((r) => r.id), cross, w / 2, radii, hP - w * 0.3);
+  for (const rope of order) if (rope.twin !== undefined && rope.id < rope.twin) twistPair(rope, order.find((x) => x.id === rope.twin), shapes, L, w);
   for (const rope of order) {
     const nodes = shapes.get(rope.id);
     const pegs = ropePegs(rope, L);
-    // у гвоздика верёвка поднимается на шайбу и уходит в отверстие
+    // у самого гвоздика верёвка уходит вниз, в отверстие шайбы
+    const holeR = w * 0.9;
     for (const n of nodes) {
       for (const p of pegs) {
         const d = Math.hypot(n[0] - p[0], n[1] - p[1]);
-        if (d >= Rp * 1.15) continue;
-        const k = 1 - d / (Rp * 1.15);
-        let z = hP + w * 0.35;
-        if (k < 0.45) z = w / 2 + (hP + w * 0.35 - w / 2) * Math.sin((k / 0.45) * Math.PI * 0.5);
-        if (k > 0.78) z -= w * 1.4 * ((k - 0.78) / 0.22);
-        n[2] = Math.max(n[2], z);
-        if (k > 0.78) n[2] = z;
+        if (d < holeR) n[2] = Math.min(n[2], hP - w * 0.75 * (1 - d / holeR));
       }
     }
     const group = new THREE.Group();
     const mats = [];
-    const body = twistedRope(nodes.map(([x, y, z]) => new THREE.Vector3(x, -y, z)), w / 2, rope.color);
+    const body = braidRope(nodes.map(([x, y, z]) => new THREE.Vector3(x, -y, z)), w / 2, rope.color);
     group.add(body.group);
     mats.push(...body.mats);
     for (const p of pegs) mats.push(addPuck(group, p, rope.color, L, 0));
@@ -394,13 +459,12 @@ function addPuck(group, p, colorIdx, L, lift) {
   hole.position.set(p[0], -p[1], hP + 0.3 + lift);
   group.add(hole);
   // блик на шайбе (слева сверху), как у глянцевой пластмассы
+  // глянцевый блик-дуга по краю верха шайбы (слева сверху)
   const shine = new THREE.Mesh(
-    new THREE.CircleGeometry(Rp * 0.22, 20),
-    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7 }),
+    new THREE.RingGeometry(Rp * 0.66, Rp * 0.82, 24, 1, Math.PI * 0.55, Math.PI * 0.5),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 }),
   );
-  shine.scale.set(1.6, 0.7, 1);
-  shine.rotation.z = 0.6;
-  shine.position.set(p[0] - Rp * 0.48, -p[1] + Rp * 0.5, hP + 0.35 + lift);
+  shine.position.set(p[0], -p[1], hP + 0.35 + lift);
   group.add(shine);
   return pm;
 }
@@ -429,7 +493,7 @@ function dragRope(S, L) {
     const z = hP + w * 0.35 + (lift + w * 0.2) * t * t;
     pts.push(new THREE.Vector3(x, -y, z));
   }
-  g.add(twistedRope(pts, w / 2, rope.color).group);
+  g.add(braidRope(pts, w / 2, rope.color).group);
   addPuck(g, fixed, rope.color, L, 0);
   addPuck(g, hand, rope.color, L, lift);
   // куда упадёт: подсветка ближайшей лунки
@@ -543,7 +607,7 @@ export function render3D(S, L, now) {
   const zf = flyHeight(L);
   for (const f of S.flyers) {
     if (f.ps.length < 3) continue;
-    const fr = twistedRope(f.ps.map((p) => new THREE.Vector3(p.x, -p.y, zf)), L.ropeW / 2, f.color);
+    const fr = braidRope(f.ps.map((p) => new THREE.Vector3(p.x, -p.y, zf)), L.ropeW / 2, f.color);
     scene.add(fr.group);
     built.flyers.push(fr.group);
   }

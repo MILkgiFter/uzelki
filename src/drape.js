@@ -30,12 +30,13 @@ export function resample(path, step) {
 // paths: Map(id → ломаная [x, y] в пикселях), order: id снизу вверх, crossings: Map(id → [id]), r — радиус верёвки.
 // radii: Map(id → радиус) — для перекрученной пары радиус жгута (две верёвки) больше.
 // Возвращает Map(id → [[x, y, z], …]); z — высота центра трубки над доской.
-export function drape(paths, order, crossings, r, radii = new Map()) {
+// floor — высота, на которую верёвки «ложатся» (0 — доска; для натянутых верёвок — верх шайб)
+export function drape(paths, order, crossings, r, radii = new Map(), floor = 0) {
   const rad = (id) => radii.get(id) ?? r;
   const D = CFG.drape;
   const rank = new Map(order.map((id, i) => [id, i]));
   const nodes = new Map();
-  for (const id of order) nodes.set(id, resample(paths.get(id), Math.max(1, r * D.step)).map(([x, y]) => [x, y, rad(id)]));
+  for (const id of order) nodes.set(id, resample(paths.get(id), Math.max(1, r * D.step)).map(([x, y]) => [x, y, floor + rad(id)]));
   // пары «верхняя — нижняя» среди пересекающихся: только они касаются друг друга
   const below = new Map(order.map((id) => [id, crossings.get(id).filter((o) => rank.get(o) < rank.get(id))]));
   for (let it = 0; it < D.iterations; it++) {
@@ -43,7 +44,7 @@ export function drape(paths, order, crossings, r, radii = new Map()) {
       const ns = nodes.get(id);
       const ri = rad(id);
       // тяжесть: всё стремится лечь на доску
-      for (const n of ns) n[2] = Math.max(ri, n[2] - r * D.gravity);
+      for (const n of ns) n[2] = Math.max(floor + ri, n[2] - r * D.gravity);
       // опора на нижние верёвки: центр не ближе суммы радиусов к их центру
       for (const oid of below.get(id)) {
         const diam = ri + rad(oid);
