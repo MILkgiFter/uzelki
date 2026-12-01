@@ -162,24 +162,39 @@ function fiberNormalMap() {
   return fiberNormal;
 }
 
-// Материал пряди: текстиль — матовый с мягким «бархатным» отливом (sheen), без пластикового лака
+// Мультяшный свет ступеньками (3 тона) вместо плавного градиента
+let toonRamp = null;
+function toonGradient() {
+  if (toonRamp) return toonRamp;
+  const data = new Uint8Array(T().toonSteps.map((v) => [v, v, v, 255]).flat());
+  toonRamp = new THREE.DataTexture(data, T().toonSteps.length, 1, THREE.RGBAFormat);
+  toonRamp.minFilter = THREE.NearestFilter;
+  toonRamp.magFilter = THREE.NearestFilter;
+  toonRamp.needsUpdate = true;
+  return toonRamp;
+}
+
+function toonMaterial(color) {
+  return new THREE.MeshToonMaterial({
+    color: new THREE.Color(color),
+    gradientMap: toonGradient(),
+    emissive: new THREE.Color(0xffffff),
+    emissiveIntensity: 0,
+  });
+}
+
+// Тёмный контур: «вывернутая» копия чуть больше, видна только по краям
+const outlineMat = () => new THREE.MeshBasicMaterial({ color: new THREE.Color(CFG.colors.outline), side: THREE.BackSide });
+
+// Материал пряди: мультяшный, с лёгкими волокнами
 function strandMaterial(colorIdx, lengthPx, w, shade = 1) {
   const nm = fiberNormalMap().clone();
   nm.needsUpdate = true;
   nm.repeat.set(Math.max(1, lengthPx / (w * 0.9)), 2);
-  const col = new THREE.Color(CFG.wool[colorIdx].main).multiplyScalar(shade);
-  return new THREE.MeshPhysicalMaterial({
-    color: col,
-    roughness: T().roughness,
-    metalness: 0,
-    sheen: T().sheen,
-    sheenRoughness: 0.45,
-    sheenColor: new THREE.Color(CFG.wool[colorIdx].light),
-    normalMap: nm,
-    normalScale: new THREE.Vector2(T().fiber, T().fiber),
-    emissive: new THREE.Color(0xffffff),
-    emissiveIntensity: 0,
-  });
+  const m = toonMaterial(new THREE.Color(CFG.wool[colorIdx].main).multiplyScalar(shade));
+  m.normalMap = nm;
+  m.normalScale = new THREE.Vector2(T().fiber, T().fiber);
+  return m;
 }
 
 // Три пряди, свитые спиралью вокруг оси верёвки (как настоящий шнур).
@@ -227,6 +242,17 @@ function twistedRope(pts, r, colorIdx, closed = false) {
     mesh.receiveShadow = true;
     group.add(mesh);
   });
+  // сердцевина: щели между прядями показывают тёмный тон верёвки, а не изнанку контура
+  const axis = new THREE.CatmullRomCurve3(pts, closed);
+  const coreMat = toonMaterial(CFG.wool[colorIdx].dark);
+  mats.push(coreMat);
+  const core = new THREE.Mesh(new THREE.TubeGeometry(axis, Math.max(16, pts.length * 2), r * 0.93, 12, closed), coreMat);
+  core.receiveShadow = true;
+  group.add(core);
+  // контур вокруг всей верёвки
+  const ow = r * (T().strandOffset + T().strandRadius) + r * T().outline;
+  const outline = new THREE.Mesh(new THREE.TubeGeometry(axis, Math.max(16, pts.length * 2), ow, 12, closed), outlineMat());
+  group.add(outline);
   return { group, mats };
 }
 
@@ -245,61 +271,16 @@ function boardTopCanvas(L, level, fx, fy, fw, fh) {
   c.height = Math.ceil(fh * dpr);
   const g = c.getContext('2d');
   g.scale(dpr, dpr);
-  // дерево: основа, волокна, лёгкий шум
-  const gr = g.createLinearGradient(0, 0, fw, fh);
-  gr.addColorStop(0, CFG.colors.woodLight);
-  gr.addColorStop(1, CFG.colors.wood);
-  g.fillStyle = gr;
+  // светлая панель и мягкие лунки
+  g.fillStyle = CFG.colors.toonBoard;
   g.fillRect(0, 0, fw, fh);
-  let seed = level.n * 97 + 5;
-  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < 60; i++) {
-    const x = rnd() * fw;
-    const amp = 3 + rnd() * 9;
-    g.strokeStyle = rnd() < 0.7 ? CFG.colors.woodGrain : CFG.colors.woodLight;
-    g.globalAlpha = 0.18 + rnd() * 0.35;
-    g.lineWidth = 0.6 + rnd() * 1.8;
-    g.beginPath();
-    g.moveTo(x, -5);
-    g.bezierCurveTo(x + amp, fh * 0.3, x - amp, fh * 0.65, x + (rnd() - 0.5) * 8, fh + 5);
-    g.stroke();
-  }
-  for (let i = 0; i < 3; i++) {
-    const kx = fw * (0.15 + rnd() * 0.7);
-    const ky = fh * (0.1 + rnd() * 0.8);
-    g.strokeStyle = CFG.colors.woodGrain;
-    for (let k = 0; k < 4; k++) {
-      g.globalAlpha = 0.35 - k * 0.06;
-      g.lineWidth = 1.2;
-      g.beginPath();
-      g.ellipse(kx, ky, 3 + k * 3, 8 + k * 6, 0, 0, Math.PI * 2);
-      g.stroke();
-    }
-  }
-  g.globalAlpha = 1;
-  g.strokeStyle = CFG.colors.woodEdge;
-  g.lineWidth = 4;
-  g.strokeRect(2, 2, fw - 4, fh - 4);
-  const r = Math.max(5, L.cell * CFG.socketK);
-  // отверстия, просверленные в дереве: тёмная глубина и светлая фаска по краю
-  const hr = r * 0.62;
+  const hr = L.cell * T().puckR;
   for (let cc = 0; cc < level.cols; cc++) {
     for (let rr = 0; rr < level.rows; rr++) {
       const [px, py] = L.peg(cc, rr);
-      const x = px - fx;
-      const y = py - fy;
-      g.fillStyle = CFG.colors.woodLight;
-      g.globalAlpha = 0.7;
+      g.fillStyle = CFG.colors.toonHole;
       g.beginPath();
-      g.arc(x, y + 1.2, hr * 1.18, 0, Math.PI * 2);
-      g.fill();
-      g.globalAlpha = 1;
-      const hg = g.createRadialGradient(x, y + hr * 0.35, hr * 0.1, x, y, hr);
-      hg.addColorStop(0, CFG.colors.holeDeepWood);
-      hg.addColorStop(1, CFG.colors.holeWood);
-      g.fillStyle = hg;
-      g.beginPath();
-      g.arc(x, y, hr, 0, Math.PI * 2);
+      g.arc(px - fx, py - fy, hr, 0, Math.PI * 2);
       g.fill();
     }
   }
@@ -332,7 +313,7 @@ function buildLevel(S, L) {
   clearScene();
   fitCamera(L);
   const w = L.ropeW;
-  scene.background = canvasTexture(background(L.W, L.H));
+  scene.background = new THREE.Color(CFG.colors.toonBg);
   // толстая доска: верх с лунками, бока кремовые
   const f = CFG.boardFrame;
   const fx = L.bx - f;
@@ -340,8 +321,8 @@ function buildLevel(S, L) {
   const fw = L.bw + 2 * f;
   const fh = L.bh + 2 * f;
   const thick = L.cell * T().boardThick;
-  const side = new THREE.MeshStandardMaterial({ color: new THREE.Color(CFG.colors.woodSide), roughness: 0.75 });
-  const top = new THREE.MeshStandardMaterial({ map: canvasTexture(boardTopCanvas(L, S.level, fx, fy, fw, fh)), roughness: 0.85 });
+  const side = toonMaterial(CFG.colors.toonBoardSide);
+  const top = new THREE.MeshToonMaterial({ map: canvasTexture(boardTopCanvas(L, S.level, fx, fy, fw, fh)), gradientMap: toonGradient() });
   const boardMesh = new THREE.Mesh(new THREE.BoxGeometry(fw, fh, thick), [side, side, side, side, top, side]);
   boardMesh.position.set(fx + fw / 2, -(fy + fh / 2), -thick / 2);
   boardMesh.receiveShadow = true;
@@ -360,46 +341,46 @@ function buildLevel(S, L) {
   const radii = new Map(order.filter((r) => r.twin !== undefined).map((r) => [r.id, w]));
   const shapes = drape(paths, order.map((r) => r.id), S.crossings, w / 2, radii);
   for (const rope of order) if (rope.twin !== undefined && rope.id < rope.twin) twistPair(rope, order.find((x) => x.id === rope.twin), shapes, L, w);
-  const postMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(CFG.colors.post), roughness: 0.35, metalness: 0.4 });
-  const headMat = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(CFG.colors.postHead), roughness: 0.2, metalness: 0.5, clearcoat: 0.6 });
+  const Rp = L.cell * T().puckR;
+  const hP = w * T().puckH;
   for (const rope of order) {
     const nodes = shapes.get(rope.id);
+    const pegs = ropePegs(rope, L);
+    // у гвоздика верёвка поднимается на шайбу и уходит в отверстие
+    for (const n of nodes) {
+      for (const p of pegs) {
+        const d = Math.hypot(n[0] - p[0], n[1] - p[1]);
+        if (d >= Rp * 1.15) continue;
+        const k = 1 - d / (Rp * 1.15);
+        let z = hP + w * 0.35;
+        if (k < 0.45) z = w / 2 + (hP + w * 0.35 - w / 2) * Math.sin((k / 0.45) * Math.PI * 0.5);
+        if (k > 0.78) z -= w * 1.4 * ((k - 0.78) / 0.22);
+        n[2] = Math.max(n[2], z);
+        if (k > 0.78) n[2] = z;
+      }
+    }
     const group = new THREE.Group();
     const mats = [];
     const body = twistedRope(nodes.map(([x, y, z]) => new THREE.Vector3(x, -y, z)), w / 2, rope.color);
     group.add(body.group);
     mats.push(...body.mats);
-    for (const p of ropePegs(rope, L)) {
-      let z = w / 2;
-      let best = Infinity;
-      for (const n of nodes) {
-        const d = Math.hypot(n[0] - p[0], n[1] - p[1]);
-        if (d < best) {
-          best = d;
-          z = n[2];
-        }
-      }
-      // петля верёвки вокруг столбика — тоже свитая
-      const ring = [];
-      for (let k = 0; k < 24; k++) {
-        const a = (k / 24) * Math.PI * 2;
-        ring.push(new THREE.Vector3(p[0] + Math.cos(a) * w * 0.62, -p[1] + Math.sin(a) * w * 0.62, z));
-      }
-      const loop = twistedRope(ring, w / 2 * 0.92, rope.color, true);
-      group.add(loop.group);
-      mats.push(...loop.mats);
-      // столбик от доски и шляпка над петлёй
-      const hgt = z + w * T().postAbove;
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.24, w * 0.26, hgt, 18), postMat);
-      post.rotation.x = Math.PI / 2;
-      post.position.set(p[0], -p[1], hgt / 2);
-      post.castShadow = true;
-      group.add(post);
-      const head = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.4, w * 0.42, w * 0.22, 24), headMat);
-      head.rotation.x = Math.PI / 2;
-      head.position.set(p[0], -p[1], hgt);
-      head.castShadow = true;
-      group.add(head);
+    for (const p of pegs) {
+      // цветная шайба-гвоздик с отверстием и контуром
+      const pm = toonMaterial(CFG.wool[rope.color].main);
+      mats.push(pm);
+      const puck = new THREE.Mesh(new THREE.CylinderGeometry(Rp, Rp * 1.03, hP, 40), pm);
+      puck.rotation.x = Math.PI / 2;
+      puck.position.set(p[0], -p[1], hP / 2);
+      puck.castShadow = true;
+      puck.receiveShadow = true;
+      group.add(puck);
+      const pOut = new THREE.Mesh(new THREE.CylinderGeometry(Rp + w * T().outline * 0.5, Rp * 1.03 + w * T().outline * 0.5, hP + w * 0.06, 40), outlineMat());
+      pOut.rotation.x = Math.PI / 2;
+      pOut.position.copy(puck.position);
+      group.add(pOut);
+      const hole = new THREE.Mesh(new THREE.CircleGeometry(w * 0.55, 28), new THREE.MeshBasicMaterial({ color: new THREE.Color(CFG.colors.puckHole) }));
+      hole.position.set(p[0], -p[1], hP + 0.3);
+      group.add(hole);
     }
     scene.add(group);
     ropes.set(rope.id, { group, mats });
