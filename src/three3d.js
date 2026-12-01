@@ -123,7 +123,7 @@ export function boardToScreen(x, y, z = 0) {
 }
 
 export const flyHeight = (L) => L.ropeW * T().flyLift;
-export const tapHeight = (L) => L.ropeW * (T().puckH + 0.2);
+export const tapHeight = (L) => ringTop(L) + L.ropeW * 0.5;
 
 // ---------- Материалы ----------
 
@@ -186,15 +186,15 @@ function toonMaterial(color) {
 // Тёмный контур: «вывернутая» копия чуть больше, видна только по краям
 const outlineMat = () => new THREE.MeshBasicMaterial({ color: new THREE.Color(CFG.colors.outline), side: THREE.BackSide });
 
-// Материал пряди: мультяшный, с лёгкими волокнами
+// Материал пряди: глянцевый, с плавным светом — блики на каждой пряди, как на образцах
 function strandMaterial(colorIdx, lengthPx, w, shade = 1) {
-  const nm = fiberNormalMap().clone();
-  nm.needsUpdate = true;
-  nm.repeat.set(Math.max(1, lengthPx / (w * 0.9)), 2);
-  const m = toonMaterial(new THREE.Color(CFG.wool[colorIdx].main).multiplyScalar(shade));
-  m.normalMap = nm;
-  m.normalScale = new THREE.Vector2(T().fiber, T().fiber);
-  return m;
+  return new THREE.MeshStandardMaterial({
+    color: new THREE.Color(CFG.wool[colorIdx].main).multiplyScalar(shade),
+    roughness: T().strandRough,
+    metalness: 0,
+    emissive: new THREE.Color(0xffffff),
+    emissiveIntensity: 0,
+  });
 }
 
 // Три пряди, свитые спиралью вокруг оси верёвки (как настоящий шнур).
@@ -308,7 +308,7 @@ function twistedRope(pts, r, colorIdx, closed = false) {
   });
   // сердцевина: щели между прядями показывают тёмный тон верёвки, а не изнанку контура
   const axis = new THREE.CatmullRomCurve3(pts, closed);
-  const coreMat = toonMaterial(CFG.wool[colorIdx].dark);
+  const coreMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(CFG.wool[colorIdx].dark), roughness: 0.6, emissive: new THREE.Color(0xffffff), emissiveIntensity: 0 });
   mats.push(coreMat);
   const core = new THREE.Mesh(new THREE.TubeGeometry(axis, Math.max(16, pts.length * 2), r * 0.93, 12, closed), coreMat);
   core.receiveShadow = true;
@@ -407,24 +407,24 @@ function buildLevel(S, L) {
   const ids = new Set(order.map((r) => r.id));
   const cross = new Map(order.map((r) => [r.id, (S.crossings.get(r.id) || []).filter((o) => ids.has(o))]));
   const Rp = L.cell * T().puckR;
-  const hP = w * T().puckH;
-  // верёвки натянуты между верхушками шайб — «ложатся» на уровень их верха, а не на доску
-  const shapes = drape(paths, order.map((r) => r.id), cross, w / 2, radii, hP - w * 0.3);
+  const hP = ringTop(L);
+  // верёвки натянуты на уровне верха колец — «ложатся» туда, а не на доску
+  const shapes = drape(paths, order.map((r) => r.id), cross, w / 2, radii, hP);
   for (const rope of order) if (rope.twin !== undefined && rope.id < rope.twin) twistPair(rope, order.find((x) => x.id === rope.twin), shapes, L, w);
   for (const rope of order) {
     const nodes = shapes.get(rope.id);
     const pegs = ropePegs(rope, L);
     // у самого гвоздика верёвка уходит вниз, в отверстие шайбы
-    const holeR = w * 0.9;
+    const holeR = L.cell * T().puckR * T().holeK * 1.4;
     for (const n of nodes) {
       for (const p of pegs) {
         const d = Math.hypot(n[0] - p[0], n[1] - p[1]);
-        if (d < holeR) n[2] = Math.min(n[2], hP - w * 0.75 * (1 - d / holeR));
+        if (d < holeR) n[2] = Math.min(n[2], hP + w / 2 - (hP + w * 0.6) * (1 - d / holeR));
       }
     }
     const group = new THREE.Group();
     const mats = [];
-    const body = braidRope(nodes.map(([x, y, z]) => new THREE.Vector3(x, -y, z)), w / 2, rope.color);
+    const body = twistedRope(nodes.map(([x, y, z]) => new THREE.Vector3(x, -y, z)), w / 2, rope.color);
     group.add(body.group);
     mats.push(...body.mats);
     for (const p of pegs) mats.push(addPuck(group, p, rope.color, L, 0));
@@ -434,34 +434,45 @@ function buildLevel(S, L) {
   built = { key: buildKey(S, L), ropes, flyers: [] };
 }
 
-// Цветная шайба-гвоздик с отверстием и контуром (lift — поднять над доской, когда в руке)
+// Гвоздик-«бублик»: глянцевое цветное кольцо с отверстием посередине и тёмным контуром
+// (lift — поднять над доской, когда в руке)
 function addPuck(group, p, colorIdx, L, lift) {
   const w = L.ropeW;
   const Rp = L.cell * T().puckR;
-  const hP = w * T().puckH;
-  const pm = toonMaterial(CFG.wool[colorIdx].main);
-  const puck = new THREE.Mesh(new THREE.CylinderGeometry(Rp, Rp * 1.03, hP, 40), pm);
-  puck.rotation.x = Math.PI / 2;
-  puck.position.set(p[0], -p[1], hP / 2 + lift);
-  puck.castShadow = true;
-  puck.receiveShadow = true;
-  group.add(puck);
-  const pOut = new THREE.Mesh(new THREE.CylinderGeometry(Rp + w * T().outline * 0.5, Rp * 1.03 + w * T().outline * 0.5, hP + w * 0.06, 40), outlineMat());
-  pOut.rotation.x = Math.PI / 2;
-  pOut.position.copy(puck.position);
-  group.add(pOut);
-  const hole = new THREE.Mesh(new THREE.CircleGeometry(w * 0.55, 28), new THREE.MeshBasicMaterial({ color: new THREE.Color(CFG.colors.puckHole) }));
-  hole.position.set(p[0], -p[1], hP + 0.3 + lift);
-  group.add(hole);
-  // блик на шайбе (слева сверху), как у глянцевой пластмассы
-  // глянцевый блик-дуга по краю верха шайбы (слева сверху)
-  const shine = new THREE.Mesh(
-    new THREE.RingGeometry(Rp * 0.66, Rp * 0.82, 24, 1, Math.PI * 0.55, Math.PI * 0.5),
-    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 }),
-  );
-  shine.position.set(p[0], -p[1], hP + 0.35 + lift);
-  group.add(shine);
+  const hole = Rp * T().holeK;
+  const ringR = (Rp + hole) / 2; // радиус оси кольца
+  const tube = (Rp - hole) / 2; // толщина кольца
+  const flat = T().ringFlat; // сплющенность по высоте
+  const hP = tube * 2 * flat; // высота кольца
+  const pm = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(CFG.wool[colorIdx].main),
+    roughness: 0.28,
+    metalness: 0,
+    emissive: new THREE.Color(0xffffff),
+    emissiveIntensity: 0,
+  });
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(ringR, tube, 20, 48), pm);
+  ring.scale.set(1, 1, flat);
+  ring.position.set(p[0], -p[1], hP / 2 + lift);
+  ring.castShadow = true;
+  ring.receiveShadow = true;
+  group.add(ring);
+  const out = new THREE.Mesh(new THREE.TorusGeometry(ringR, tube + w * T().outline * 0.45, 20, 48), outlineMat());
+  out.scale.set(1, 1, flat);
+  out.position.copy(ring.position);
+  group.add(out);
+  // тёмное отверстие внутри кольца
+  const holeDisc = new THREE.Mesh(new THREE.CircleGeometry(hole * 1.02, 28), new THREE.MeshBasicMaterial({ color: new THREE.Color(CFG.colors.puckHole) }));
+  holeDisc.position.set(p[0], -p[1], 0.2 + lift);
+  group.add(holeDisc);
   return pm;
+}
+
+// Высота верха кольца-гвоздика (на ней лежат натянутые верёвки)
+export function ringTop(L) {
+  const Rp = L.cell * T().puckR;
+  const tube = (Rp - Rp * T().holeK) / 2;
+  return tube * 2 * T().ringFlat;
 }
 
 // Верёвка в руке: от закреплённого конца к пальцу, конец поднят над доской
@@ -472,7 +483,7 @@ function dragRope(S, L) {
   const fixed = L.peg(...rope.pts[1 - d.end]);
   const hand = [d.bx, d.by];
   const lift = w * T().dragLift;
-  const hP = w * T().puckH;
+  const hP = ringTop(L);
   const g = new THREE.Group();
   const n = 24;
   const pts = [];
@@ -488,7 +499,7 @@ function dragRope(S, L) {
     const z = hP + w * 0.35 + (lift + w * 0.2) * t * t;
     pts.push(new THREE.Vector3(x, -y, z));
   }
-  g.add(braidRope(pts, w / 2, rope.color).group);
+  g.add(twistedRope(pts, w / 2, rope.color).group);
   addPuck(g, fixed, rope.color, L, 0);
   addPuck(g, hand, rope.color, L, lift);
   // куда упадёт: подсветка ближайшей лунки
@@ -602,7 +613,7 @@ export function render3D(S, L, now) {
   const zf = flyHeight(L);
   for (const f of S.flyers) {
     if (f.ps.length < 3) continue;
-    const fr = braidRope(f.ps.map((p) => new THREE.Vector3(p.x, -p.y, zf)), L.ropeW / 2, f.color);
+    const fr = twistedRope(f.ps.map((p) => new THREE.Vector3(p.x, -p.y, zf)), L.ropeW / 2, f.color);
     scene.add(fr.group);
     built.flyers.push(fr.group);
   }

@@ -212,7 +212,7 @@ function holeAt(bx, by) {
 
 // Точка экрана → раскладка на высоте шайб
 function boardPoint(x, y) {
-  if (gfxStyle === '3d' && three) return three.screenToBoard(x, y, L.ropeW * CFG.three.puckH);
+  if (gfxStyle === '3d' && three) return three.screenToBoard(x, y, three.ringTop(L));
   return [x, y];
 }
 
@@ -697,7 +697,7 @@ function frame(now) {
 function render(now) {
   const in3D = gfxStyle === '3d' && !!three;
   // для 2D-слоя: точка раскладки → экран (в 3D — через камеру, на высоте верёвок)
-  S.toScreen = in3D ? (x, y) => three.boardToScreen(x, y, L.ropeW * (CFG.three.puckH + 0.2)) : (x, y) => [x, y];
+  S.toScreen = in3D ? (x, y) => three.boardToScreen(x, y, three.tapHeight(L)) : (x, y) => [x, y];
   S.tutorial = S.level.n <= CFG.untangle.tutorialUntil && S.movesLeft === S.level.moves && !S.won && !S.lost;
   const flat = gfxStyle === 'flat';
   S.flat = flat;
