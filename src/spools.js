@@ -8,8 +8,9 @@ function nextSpool(b) {
   return { id: b.nextId++, color: b.queue[b.qi++], reserved: 0, filled: 0, full: false };
 }
 
-export function createBank(queue, slots, bufferCap) {
-  const b = { queue: [...queue], qi: 0, slots: [], buffer: Array(bufferCap).fill(null), nextId: 0 };
+// cap — сколько верёвок на катушку (на первых уровнях 1, чтобы верёвки были разных цветов)
+export function createBank(queue, slots, bufferCap, cap = SPOOL_CAP) {
+  const b = { queue: [...queue], qi: 0, slots: [], buffer: Array(bufferCap).fill(null), nextId: 0, cap };
   for (let i = 0; i < slots; i++) b.slots.push(nextSpool(b));
   return b;
 }
@@ -18,6 +19,7 @@ export function cloneBank(b) {
   return {
     queue: b.queue,
     qi: b.qi,
+    cap: b.cap,
     nextId: b.nextId,
     slots: b.slots.map((s) => (s ? { ...s } : null)),
     buffer: b.buffer.map((x) => (x ? { ...x } : null)),
@@ -25,7 +27,7 @@ export function cloneBank(b) {
 }
 
 function openSlot(b, color) {
-  return b.slots.findIndex((s) => s && !s.full && s.color === color && s.reserved < SPOOL_CAP);
+  return b.slots.findIndex((s) => s && !s.full && s.color === color && s.reserved < (b.cap ?? SPOOL_CAP));
 }
 
 export function canPlace(b, color) {
@@ -51,7 +53,7 @@ export function reserve(b, color) {
 export function arriveSpool(b, slot) {
   const s = b.slots[slot];
   s.filled++;
-  if (s.filled >= SPOOL_CAP) s.full = true;
+  if (s.filled >= (b.cap ?? SPOOL_CAP)) s.full = true;
   return s.full;
 }
 

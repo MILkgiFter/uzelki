@@ -1099,6 +1099,90 @@ function drawCaption(ctx, L, cap, now) {
   ctx.restore();
 }
 
+// ---------- Распутывание: узлы и подсказка ----------
+
+// Мигающие красные кольца на каждом пересечении — видно, где верёвки запутаны
+function drawKnots(ctx, S, L, now) {
+  const pulse = 0.5 + 0.5 * Math.sin(now / 220);
+  for (const k of S.knots) {
+    if (S.drag && (k.a === S.drag.id || k.b === S.drag.id)) continue;
+    const [px, py] = L.peg(k.x, k.y);
+    const [x, y] = S.toScreen(px, py);
+    const r = L.ropeW * (0.95 + 0.25 * pulse);
+    ctx.globalAlpha = 0.35 + 0.25 * pulse;
+    ctx.fillStyle = C.knot;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 0.9;
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+}
+
+// Рука-подсказка: какой конец тянуть и куда (первый ход решения)
+function drawTutorial(ctx, S, L, now) {
+  const m = S.level.solution.find((x) => !S.removed.has(x.id));
+  if (!m) return;
+  const rope = S.level.ropes.find((r) => r.id === m.id);
+  const [fx, fy] = S.toScreen(...L.peg(...rope.pts[m.end]));
+  const [tx, ty] = S.toScreen(...L.peg(...m.to));
+  const T = 1800;
+  const t = (now % T) / T;
+  const k = t < 0.15 ? 0 : t > 0.75 ? 1 : (t - 0.15) / 0.6;
+  const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+  const hx = fx + (tx - fx) * e;
+  const hy = fy + (ty - fy) * e;
+  // путь пунктиром и цель
+  ctx.save();
+  ctx.setLineDash([6, 7]);
+  ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(fx, fy);
+  ctx.lineTo(tx, ty);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.strokeStyle = C.accent;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(tx, ty, L.cell * 0.42, 0, Math.PI * 2);
+  ctx.stroke();
+  // «палец»
+  ctx.globalAlpha = t > 0.9 ? 1 - (t - 0.9) / 0.1 : 1;
+  ctx.fillStyle = 'rgba(255,255,255,0.95)';
+  ctx.strokeStyle = C.text;
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.arc(hx + 10, hy + 14, 15, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = C.text;
+  ctx.beginPath();
+  ctx.arc(hx + 10, hy + 14, 5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+  // подпись над доской
+  const text = 'Перетащи конец верёвки на свободную лунку';
+  ctx.font = `800 14px ${FONT}`;
+  const w = Math.min(L.W - 24, ctx.measureText(text).width + 28);
+  const cy = L.by - CFG.boardFrame - 18;
+  ctx.fillStyle = C.btnShadow;
+  rrect(ctx, L.W / 2 - w / 2, cy - 14 + 3, w, 30, 15);
+  ctx.fill();
+  ctx.fillStyle = C.accent;
+  rrect(ctx, L.W / 2 - w / 2, cy - 14, w, 30, 15);
+  ctx.fill();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, L.W / 2, cy + 1);
+}
+
 // ---------- Кадр ----------
 
 export function draw(ctx, S, L, now) {
@@ -1163,14 +1247,15 @@ export function draw(ctx, S, L, now) {
     ctx.translate(pos.x, pos.y + dy);
     ctx.scale(sc, sc);
     ctx.translate(-pos.x, -pos.y);
-    drawSpool(ctx, { x: pos.x, y: pos.y, color: sp.color }, (sp.filled + partial) / 3, S.spin[i] || 0);
+    const cap = bank.cap || 3;
+    drawSpool(ctx, { x: pos.x, y: pos.y, color: sp.color }, (sp.filled + partial) / cap, S.spin[i] || 0);
     ctx.restore();
     // точки заполнения 3 шт.
     ctx.globalAlpha = alpha;
-    for (let k = 0; k < 3; k++) {
+    for (let k = 0; k < cap; k++) {
       ctx.fillStyle = k < sp.filled ? CFG.wool[sp.color].main : C.dotEmpty;
       ctx.beginPath();
-      ctx.arc(pos.x + (k - 1) * 12, pos.y + dy + 47, 3.5, 0, Math.PI * 2);
+      ctx.arc(pos.x + (k - (cap - 1) / 2) * 12, pos.y + dy + 47, 3.5, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.globalAlpha = 1;
@@ -1252,6 +1337,8 @@ export function draw(ctx, S, L, now) {
     drawCoil(ctx, x, y, c.color, 13 * (1 - 0.25 * t));
   }
   drawParticles(ctx, S, now);
+  if (S.knots && !S.won) drawKnots(ctx, S, L, now);
+  if (S.tutorial && !S.drag) drawTutorial(ctx, S, L, now);
 
   drawBoosters(ctx, S, L, now);
   if (S.cutMode) {

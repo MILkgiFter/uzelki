@@ -13,14 +13,45 @@ export function touch(rope) {
   delete rope._path;
 }
 
-// Запутаны ли две верёвки: пути пересекаются или одна лежит на гвоздике другой
+// Запутаны ли две верёвки: только если их пути видимо пересекаются
 export function ropesTangled(a, b) {
+  return polylinesCross(ropePath(a), ropePath(b));
+}
+
+// Верёвка лежит на чужом гвоздике (или чужая — на её) — такую раскладку не допускаем вовсе
+export function ropesFoul(a, b) {
   const pa = ropePath(a);
   const pb = ropePath(b);
-  if (polylinesCross(pa, pb)) return true;
   for (const q of b.pts) if (pointPathDist(q, pa) < U().pegClear) return true;
   for (const q of a.pts) if (pointPathDist(q, pb) < U().pegClear) return true;
   return false;
+}
+
+// Точки пересечений между верёвками на доске (в клетках) — чтобы показать игроку узлы
+export function crossingPoints(ropes) {
+  const out = [];
+  for (let i = 0; i < ropes.length; i++) {
+    const pa = ropePath(ropes[i]);
+    for (let j = i + 1; j < ropes.length; j++) {
+      const pb = ropePath(ropes[j]);
+      for (let a = 0; a < pa.length - 1; a++) {
+        for (let b = 0; b < pb.length - 1; b++) {
+          const p = segIntersection(pa[a], pa[a + 1], pb[b], pb[b + 1]);
+          if (p) out.push({ x: p[0], y: p[1], a: ropes[i].id, b: ropes[j].id });
+        }
+      }
+    }
+  }
+  return out;
+}
+
+function segIntersection(p1, p2, p3, p4) {
+  const d = (p2[0] - p1[0]) * (p4[1] - p3[1]) - (p2[1] - p1[1]) * (p4[0] - p3[0]);
+  if (Math.abs(d) < 1e-12) return null;
+  const t = ((p3[0] - p1[0]) * (p4[1] - p3[1]) - (p3[1] - p1[1]) * (p4[0] - p3[0])) / d;
+  const u = ((p3[0] - p1[0]) * (p2[1] - p1[1]) - (p3[1] - p1[1]) * (p2[0] - p1[0])) / d;
+  if (t < 0 || t > 1 || u < 0 || u > 1) return null;
+  return [p1[0] + (p2[0] - p1[0]) * t, p1[1] + (p2[1] - p1[1]) * t];
 }
 
 // Для каждой верёвки на доске — с кем она запутана
@@ -54,12 +85,19 @@ export function isEmptyHole(ropes, q, cols, rows) {
   return !occupied(ropes).has(key(q));
 }
 
-// Можно ли поставить конец верёвки в лунку q (длина верёвки в пределах)
+// Можно ли поставить конец верёвки в лунку q: длина в пределах и никто не ляжет на чужой гвоздик
 export function canMoveTo(ropes, rope, end, q, cols, rows) {
   if (!isEmptyHole(ropes, q, cols, rows)) return false;
   const other = rope.pts[1 - end];
   const d = Math.hypot(q[0] - other[0], q[1] - other[1]);
-  return d >= U().minLen && d <= U().maxLen;
+  if (d < U().minLen || d > U().maxLen) return false;
+  const from = rope.pts[end];
+  rope.pts[end] = q;
+  touch(rope);
+  const foul = ropes.some((o) => o.id !== rope.id && ropesFoul(rope, o));
+  rope.pts[end] = from;
+  touch(rope);
+  return !foul;
 }
 
 // Переставить конец: верёвка встаёт поверх остальных (её двигали последней)
@@ -75,9 +113,17 @@ export function applyMove(ropes, move, topZ) {
 
 export function untangleParams(n) {
   const base = levelParams(n);
-  const ropes = base.ropes;
-  const cols = ropes <= 3 ? 4 : ropes <= 6 ? 5 : 6;
-  const rows = cols + 2;
+  // мало крупных верёвок: 3 → 6 → 9 → 12 (как в жанре — читаемо даже на маленьком экране)
+  // на первых уровнях катушка на 1 верёвку — три верёвки трёх разных цветов
+  const early = n <= U().threeUntil;
+  const cap = early ? 1 : SPOOL_CAP;
+  const spools = early ? 3 : n <= U().sixUntil ? 2 : n <= U().nineUntil ? 3 : 4;
+  const ropes = spools * cap;
+  const colors = early ? 3 : Math.min(spools, Math.max(2, base.colors));
+  const slots = Math.min(spools, 2);
+  const cols = ropes <= 3 ? 4 : ropes <= 6 ? 5 : ropes <= 9 ? 5 : 6;
+  const rows = ropes <= 3 ? 5 : ropes <= 6 ? 6 : ropes <= 9 ? 7 : 8;
+  Object.assign(base, { spools, ropes, colors, slots, cap });
   const scramble = Math.min(U().scrambleMax, Math.max(2, Math.round(ropes * (0.35 + Math.min(n, 30) * 0.015))));
   const slack = n <= 3 ? 4 : n <= 10 ? 3 : 2;
   return { ...base, cols, rows, scramble, slack };
@@ -117,7 +163,7 @@ function untangledLayout(rng, p) {
         const b = cand[Math.floor(rng() * cand.length)];
         const sag = (rng() < 0.5 ? -1 : 1) * (U().sagMin + rng() * (U().sagMax - U().sagMin));
         const rope = { id: i, pts: [a.slice(), b.slice()], sags: [sag], z: i, color: 0 };
-        if (ropes.every((o) => !ropesTangled(rope, o))) {
+        if (ropes.every((o) => !ropesTangled(rope, o) && !ropesFoul(rope, o))) {
           ropes.push(rope);
           placed = true;
         }
@@ -174,7 +220,7 @@ function paint(rng, ropes, p) {
   const palette = shuffle(rng, CFG.wool.map((_, i) => i)).slice(0, p.colors);
   const tasks = [];
   for (let i = 0; i < p.spools; i++) tasks.push(palette[i % palette.length]);
-  const colors = shuffle(rng, tasks.flatMap((c) => Array(SPOOL_CAP).fill(c)));
+  const colors = shuffle(rng, tasks.flatMap((c) => Array(p.cap).fill(c)));
   ropes.forEach((r, i) => (r.color = colors[i]));
   return shuffle(rng, [...tasks]);
 }
@@ -203,6 +249,7 @@ export function generateUntangle(n) {
       queue,
       slots: p.slots,
       bufferCap: p.bufferCap,
+      spoolCap: p.cap,
       moves: solution.length + p.slack,
       solution,
     };

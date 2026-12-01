@@ -393,6 +393,15 @@ function addPuck(group, p, colorIdx, L, lift) {
   const hole = new THREE.Mesh(new THREE.CircleGeometry(w * 0.55, 28), new THREE.MeshBasicMaterial({ color: new THREE.Color(CFG.colors.puckHole) }));
   hole.position.set(p[0], -p[1], hP + 0.3 + lift);
   group.add(hole);
+  // блик на шайбе (слева сверху), как у глянцевой пластмассы
+  const shine = new THREE.Mesh(
+    new THREE.CircleGeometry(Rp * 0.22, 20),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7 }),
+  );
+  shine.scale.set(1.6, 0.7, 1);
+  shine.rotation.z = 0.6;
+  shine.position.set(p[0] - Rp * 0.48, -p[1] + Rp * 0.5, hP + 0.35 + lift);
+  group.add(shine);
   return pm;
 }
 

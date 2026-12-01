@@ -1,7 +1,7 @@
 // Ввод, состояние, игровой цикл.
 import { CFG } from './config.js';
 import { buildCrossings } from './level.js';
-import { generateUntangle, tangleMap, applyMove, canMoveTo } from './untangle.js';
+import { generateUntangle, tangleMap, applyMove, canMoveTo, crossingPoints } from './untangle.js';
 import { createBank, cloneBank, reserve, arriveSpool, arriveBuffer, advance, canPlace, bankDone } from './spools.js';
 import { loadInventory, saveInventory, spend } from './boosters.js';
 import { makeFlyer, stepFlyer } from './physics.js';
@@ -78,7 +78,7 @@ function loadLevel(n) {
     drag: null, // { id, end, bx, by } — конец верёвки в руке
     topZ: level.ropes.length,
     boardStamp: 0,
-    bank: createBank(level.queue, level.slots, level.bufferCap),
+    bank: createBank(level.queue, level.slots, level.bufferCap, level.spoolCap),
     baseCap: level.bufferCap,
     extraSlots: 0,
     history: [],
@@ -124,6 +124,7 @@ const boardRopes = () => S.level.ropes.filter((r) => !S.removed.has(r.id));
 function recompute() {
   S.crossings = buildCrossings(S.level.ropes);
   S.tangle = tangleMap(boardRopes());
+  S.knots = crossingPoints(boardRopes()); // где узлы — показываем игроку
   S.boardStamp++;
 }
 
@@ -695,6 +696,9 @@ function frame(now) {
 
 function render(now) {
   const in3D = gfxStyle === '3d' && !!three;
+  // для 2D-слоя: точка раскладки → экран (в 3D — через камеру, на высоте верёвок)
+  S.toScreen = in3D ? (x, y) => three.boardToScreen(x, y, L.ropeW * 0.9) : (x, y) => [x, y];
+  S.tutorial = S.level.n <= CFG.untangle.tutorialUntil && S.movesLeft === S.level.moves && !S.won && !S.lost;
   threeCanvas.style.display = in3D ? 'block' : 'none';
   glCanvas.style.display = in3D ? 'none' : 'block';
   if (in3D) {
