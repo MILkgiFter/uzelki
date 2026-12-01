@@ -5,39 +5,88 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Узелки — пульт звуков</title>
     <style>
-      body { margin: 0; padding: 20px; font-family: system-ui, -apple-system, sans-serif; background: #F8EFE2; color: #5A3E28; }
-      h1 { font-size: 20px; margin: 0 0 4px; }
-      p { margin: 0 0 16px; color: #8A6845; font-size: 14px; }
-      .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
-      button { text-align: left; padding: 12px 14px; border-radius: 14px; border: 1.5px solid #C9A577; background: #FFFAF0; color: inherit; font: inherit; cursor: pointer; }
-      button:active { transform: translateY(1px); background: #F1E1C6; }
-      b { display: block; font-size: 15px; }
-      span { font-size: 13px; color: #8A6845; }
-      code { font-size: 12px; color: #B07E47; }
-      h2 { font-size: 16px; margin: 22px 0 8px; }
-      .compare button { border-color: #F26B3A; background: #FFF4EC; }
+      body { margin: 0; padding: 20px; font-family: system-ui, -apple-system, sans-serif; background: #F6EAD6; color: #3A2A24; }
+      h1 { font-size: 22px; margin: 0 0 4px; }
+      p { margin: 0 0 16px; color: #94645A; font-size: 14px; max-width: 640px; }
+      h2 { font-size: 16px; margin: 26px 0 10px; }
+      .row { display: grid; grid-template-columns: 170px 1fr; gap: 10px; align-items: center; padding: 10px 0; border-bottom: 1.5px solid #E6D3B6; }
+      .row b { font-size: 15px; }
+      .row small { display: block; color: #94645A; font-size: 12px; margin-top: 2px; }
+      .btns { display: flex; flex-wrap: wrap; gap: 8px; }
+      button { padding: 10px 14px; border-radius: 12px; border: 2.5px solid #2B1E1A; background: #FFF8EC; color: inherit; font: 800 14px system-ui, sans-serif; cursor: pointer; box-shadow: 0 3px 0 #2B1E1A; }
+      button:active { transform: translateY(2px); box-shadow: 0 1px 0 #2B1E1A; }
+      button.now { background: #EBDDC6; }
+      button span { display: block; font: 600 10px system-ui, sans-serif; color: #94645A; margin-top: 2px; }
+      .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+      .grid button { text-align: left; }
+      @media (max-width: 520px) { .row { grid-template-columns: 1fr; } }
     </style>
   </head>
   <body>
     <h1>Пульт звуков</h1>
-    <p>Нажимай и слушай. Напиши, какой звук не нравится и что не так (громко, резко, скучно, «пищит»), — поменяю по одному.</p>
-    <h2>Сравни: «Катушка заполнена»</h2>
-    <div class="grid compare" id="compare"></div>
-    <h2>Все звуки игры</h2>
+    <p>Для каждого события: «Сейчас» — нынешний синтезированный звук, A–D — настоящие записи (Kenney, CC0). Напиши буквы, которые нравятся, например «опустить кольцо — B, победа — C». Если ни один не подходит — скажи, что не так.</p>
+
+    <h2>Новые звуки: сравни</h2>
+    <div id="compare"></div>
+
+    <h2>Все нынешние звуки</h2>
     <div class="grid" id="grid"></div>
+
     <script type="module">
       import { SOUNDS, playSound, unlockAudio } from '/src/sound.js';
+      const EVENTS = {
+        grab: ['Взять кольцо', 'палец поднял конец верёвки'],
+        drop: ['Опустить кольцо', 'кольцо встало в лунку'],
+        pop: ['Верёвка распутана', 'слетает с доски'],
+        wind: ['Намотка на катушку', 'верёвка наматывается'],
+        blocked: ['Нельзя взять', 'верёвка придавлена сверху'],
+        denied: ['Нельзя поставить', 'лунка занята / буфер полон'],
+        spoolDone: ['Катушка заполнена', ''],
+        coin: ['Монеты', 'награда'],
+        win: ['Победа', 'уровень пройден'],
+        lose: ['Проигрыш', 'ходы закончились'],
+        click: ['Кнопка', 'любая кнопка интерфейса'],
+        undo: ['Отмена хода', ''],
+        slot: ['+1 место', 'бустер'],
+        snip: ['Ножницы', 'верёвка разрезана'],
+      };
+      const NOW = { spoolDone: 'spoolDoneC', coin: 'spoolDoneD' };
+      const cache = new Map();
+      function playFile(url) {
+        let a = cache.get(url);
+        if (!a) cache.set(url, (a = new Audio(url)));
+        a.currentTime = 0;
+        a.play();
+      }
+      const man = await (await fetch('/soundlab/manifest.json')).json();
+      const box = document.getElementById('compare');
+      for (const [ev, [title, desc]] of Object.entries(EVENTS)) {
+        const row = document.createElement('div');
+        row.className = 'row';
+        row.innerHTML = `<div><b>${title}</b><small>${desc}</small></div><div class="btns"></div>`;
+        const btns = row.querySelector('.btns');
+        const synth = NOW[ev] || ev;
+        if (SOUNDS[synth]) {
+          const b = document.createElement('button');
+          b.className = 'now';
+          b.innerHTML = 'Сейчас<span>синтез</span>';
+          b.onclick = () => { unlockAudio(); playSound({ sound: true }, synth, { raw: true }); };
+          btns.appendChild(b);
+        }
+        for (const c of man[ev] || []) {
+          const b = document.createElement('button');
+          b.innerHTML = `${c.id}<span>${c.src}</span>`;
+          b.onclick = () => playFile('/' + c.file);
+          btns.appendChild(b);
+        }
+        box.appendChild(row);
+      }
       const grid = document.getElementById('grid');
-      const compare = document.getElementById('compare');
       for (const [key, s] of Object.entries(SOUNDS)) {
-        const box = key.startsWith('spoolDone') ? compare : grid;
         const b = document.createElement('button');
-        b.innerHTML = `<b>${s.title}</b><span>${s.desc}</span><br><code>${key}</code>`;
-        b.addEventListener('click', () => {
-          unlockAudio();
-          playSound({ sound: true }, key, { raw: true });
-        });
-        box.appendChild(b);
+        b.innerHTML = `${s.title}<span>${s.desc} · ${key}</span>`;
+        b.onclick = () => { unlockAudio(); playSound({ sound: true }, key, { raw: true }); };
+        grid.appendChild(b);
       }
     </script>
   </body>

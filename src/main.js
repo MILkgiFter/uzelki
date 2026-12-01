@@ -245,7 +245,7 @@ function tryGrab(x, y) {
   S.drag = { id: best.id, end: best.end, bx, by, hx: bx, hy: by };
   S.knotsPreview = null;
   dragTo(x, y);
-  feedback(settings, 'click');
+  feedback(settings, 'grab');
   return true;
 }
 

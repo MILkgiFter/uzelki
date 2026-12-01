@@ -6,6 +6,11 @@ export const CFG = {
     volume: 0.8,
     // какой вариант звука играет в игре (варианты лежат в SOUNDS, сравниваются в /soundboard.html)
     use: { spoolDone: 'spoolDoneC', coin: 'spoolDoneD' },
+    // Записи (Kenney, CC0; источники в assets/CREDITS.md) — public/sounds/<имя>.mp3.
+    // Пока файл не загрузился или его нет — играет синтез из SOUNDS.
+    files: ['grab', 'drop', 'pop', 'wind', 'blocked', 'denied', 'spoolDone', 'coin', 'win', 'lose', 'click', 'undo', 'slot', 'snip'],
+    gain: {}, // подстройка громкости отдельных записей, например { win: 0.8 }
+    pitchJitter: 0.04, // лёгкий разброс высоты, чтобы частые звуки не звучали «одинаково»
   },
 
   // Заставка: логотип студии, потом «Узелки» с полосой загрузки

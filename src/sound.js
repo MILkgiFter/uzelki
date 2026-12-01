@@ -1,4 +1,4 @@
-// Звук (синтез через Web Audio, без файлов) и вибрация.
+// Звук (записи из public/sounds, запасной вариант — синтез через Web Audio) и вибрация.
 import { CFG } from './config.js';
 
 // ---------- Настройки ----------
@@ -37,6 +37,7 @@ export const VIBRO = {
   win: [40, 60, 40, 60, 90],
   lose: [160],
   click: 8,
+  grab: 8,
 };
 
 export function vibrate(settings, name, nav = typeof navigator !== 'undefined' ? navigator : null) {
@@ -79,6 +80,50 @@ function ctx() {
 export function unlockAudio() {
   const a = ctx();
   if (a && a.state === 'suspended') a.resume();
+  if (a) loadSamples();
+}
+
+// ---------- Записи ----------
+
+const samples = new Map(); // имя → AudioBuffer
+let raw = null; // имя → промис с байтами файла (качаем сразу при запуске)
+let decoding = false;
+
+function fetchSamples() {
+  if (raw || typeof window === 'undefined' || typeof fetch !== 'function') return;
+  const base = (import.meta.env && import.meta.env.BASE_URL) || './';
+  raw = new Map();
+  for (const name of CFG.sound.files || []) {
+    raw.set(name, fetch(base + 'sounds/' + name + '.mp3').then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null));
+  }
+}
+fetchSamples();
+
+// Расшифровка требует AudioContext, а он появляется после первого касания
+function loadSamples() {
+  if (decoding || !raw) return;
+  decoding = true;
+  for (const [name, p] of raw) {
+    p.then((data) => data && new Promise((ok, fail) => ac.decodeAudioData(data, ok, fail)))
+      .then((buf) => buf && samples.set(name, buf))
+      .catch(() => {}); // не расшифровалось — останется синтез
+  }
+}
+
+// сколько записей готово к игре (для проверки)
+export const loadedSamples = () => samples.size;
+
+function playSample(name) {
+  const buf = samples.get(name);
+  if (!buf) return false;
+  const src = ac.createBufferSource();
+  src.buffer = buf;
+  src.playbackRate.value = jitter(CFG.sound.pitchJitter);
+  const g = ac.createGain();
+  g.gain.value = (CFG.sound.gain && CFG.sound.gain[name]) ?? 1;
+  src.connect(g).connect(master);
+  src.start();
+  return true;
 }
 
 function env(g, t, peak, attack, decay) {
@@ -257,10 +302,11 @@ export const SOUNDS = {
 // raw: true — играть ровно этот вариант (для пульта), без подмены из CFG.sound.use
 export function playSound(settings, name, { raw = false } = {}) {
   if (silenced || !settings.sound) return;
-  const s = SOUNDS[raw ? name : (CFG.sound.use && CFG.sound.use[name]) || name];
-  if (!s || !ctx()) return;
+  if (!ctx()) return;
   if (ac.state === 'suspended') ac.resume();
-  s.play();
+  if (!raw && playSample(name)) return;
+  const s = SOUNDS[raw ? name : (CFG.sound.use && CFG.sound.use[name]) || name];
+  if (s) s.play();
 }
 
 // Звук + вибрация одним вызовом
