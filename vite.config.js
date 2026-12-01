@@ -37,5 +37,6 @@ function frameSink() {
 }
 
 export default defineConfig({
+  base: './', // относительные пути — сборка работает и на GitHub Pages (/uzelki/), и в Capacitor
   plugins: [frameSink()],
 });
