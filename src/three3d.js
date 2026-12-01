@@ -426,19 +426,36 @@ function buildLevel(S, L) {
     const nodes = shapes.get(rope.id);
     const pegs = ropePegs(rope, L);
     // у самого гвоздика верёвка уходит вниз, в отверстие шайбы
-    // у кольца верёвка НЕ ныряет (ныряние давало складки трубки): она плавно ложится поверх кольца
-    // с запасом на контур, а тёмное отверстие рисуется поверх её конца — будто уходит в дырку
+    // у кольца: верёвка мягко опускается к краю отверстия и там заканчивается (внутрь не ныряет —
+    // иначе трубка складывается); отверстие внутри кольца видно, верёвка будто уходит в него
     const Rp = L.cell * T().puckR;
-    const zOver = hP + rEff + w * 0.06;
+    const holeEdge = Rp * T().holeK;
+    const zOver = hP + rEff + w * 0.06; // над ободом кольца — с запасом на контуры
+    const zEnd = hP * 0.5 + w * 0.42; // у края отверстия — чуть ниже верха кольца
+    const far = Rp * 1.7;
     for (const n of nodes) {
       for (const p of pegs) {
         const d = Math.hypot(n[0] - p[0], n[1] - p[1]);
-        const R = Rp * 1.6;
-        if (d >= R) continue;
-        const k = (1 + Math.cos((Math.PI * Math.max(0, d - Rp * 0.6)) / (R - Rp * 0.6))) / 2;
-        n[2] = Math.max(n[2], n[2] + (zOver - n[2]) * k);
+        if (d >= far) continue;
+        if (d >= Rp) {
+          // подъём на обод кольца
+          const k = (1 + Math.cos((Math.PI * (d - Rp)) / (far - Rp))) / 2;
+          n[2] = Math.max(n[2], n[2] + (zOver - n[2]) * k);
+        } else {
+          // от обода — плавно вниз к краю отверстия
+          const k = (1 - Math.cos((Math.PI * Math.max(0, d - holeEdge)) / (Rp - holeEdge))) / 2; // 0 у отверстия, 1 на ободе
+          n[2] = zEnd + (zOver - zEnd) * k;
+        }
       }
     }
+    // обрезать то, что внутри отверстия
+    const inHole = (n) => pegs.some((p) => Math.hypot(n[0] - p[0], n[1] - p[1]) < holeEdge * 0.85);
+    let a0 = 0;
+    while (a0 < nodes.length - 2 && inHole(nodes[a0])) a0++;
+    let a1 = nodes.length - 1;
+    while (a1 > a0 + 1 && inHole(nodes[a1])) a1--;
+    nodes.splice(a1 + 1);
+    nodes.splice(0, a0);
     const group = new THREE.Group();
     const mats = [];
     const body = twistedRope(nodes.map(([x, y, z]) => new THREE.Vector3(x, -y, z)), w / 2, rope.color);
@@ -479,22 +496,13 @@ function addPuck(group, p, colorIdx, L, lift) {
   out.scale.set(1, 1, flat);
   out.position.copy(ring.position);
   group.add(out);
-  // тёмное отверстие рисуется ПОВЕРХ конца верёвки (без проверки глубины) — верёвка «уходит» в него
+  // тёмное отверстие — внутри кольца, на уровне его середины (обычная глубина, ничего не перекрывает)
   const holeDisc = new THREE.Mesh(
     new THREE.CircleGeometry(hole * 1.02, 32),
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(CFG.colors.puckHole), depthTest: false, depthWrite: false }),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(CFG.colors.puckHole) }),
   );
-  holeDisc.renderOrder = 10;
-  holeDisc.position.set(p[0], -p[1], hP + w + lift);
+  holeDisc.position.set(p[0], -p[1], hP * 0.5 + lift);
   group.add(holeDisc);
-  // тонкий светлый край отверстия
-  const lip = new THREE.Mesh(
-    new THREE.RingGeometry(hole * 1.02, hole * 1.14, 32),
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(CFG.wool[colorIdx].dark), depthTest: false, depthWrite: false }),
-  );
-  lip.renderOrder = 10;
-  lip.position.copy(holeDisc.position);
-  group.add(lip);
   return pm;
 }
 
