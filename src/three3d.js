@@ -335,11 +335,14 @@ function buildLevel(S, L) {
   scene.add(ground);
 
   const ropes = new Map();
-  const order = [...S.level.ropes].sort((a, b) => a.z - b.z);
+  const dragId = S.drag ? S.drag.id : -1;
+  const order = [...S.level.ropes].filter((r) => !S.removed.has(r.id) && r.id !== dragId).sort((a, b) => a.z - b.z);
   const paths = new Map(order.map((rope) => [rope.id, ropePixels(rope, L)]));
   // пара — жгут из двух верёвок: для укладки у неё двойной радиус
   const radii = new Map(order.filter((r) => r.twin !== undefined).map((r) => [r.id, w]));
-  const shapes = drape(paths, order.map((r) => r.id), S.crossings, w / 2, radii);
+  const ids = new Set(order.map((r) => r.id));
+  const cross = new Map(order.map((r) => [r.id, (S.crossings.get(r.id) || []).filter((o) => ids.has(o))]));
+  const shapes = drape(paths, order.map((r) => r.id), cross, w / 2, radii);
   for (const rope of order) if (rope.twin !== undefined && rope.id < rope.twin) twistPair(rope, order.find((x) => x.id === rope.twin), shapes, L, w);
   const Rp = L.cell * T().puckR;
   const hP = w * T().puckH;
@@ -364,28 +367,64 @@ function buildLevel(S, L) {
     const body = twistedRope(nodes.map(([x, y, z]) => new THREE.Vector3(x, -y, z)), w / 2, rope.color);
     group.add(body.group);
     mats.push(...body.mats);
-    for (const p of pegs) {
-      // цветная шайба-гвоздик с отверстием и контуром
-      const pm = toonMaterial(CFG.wool[rope.color].main);
-      mats.push(pm);
-      const puck = new THREE.Mesh(new THREE.CylinderGeometry(Rp, Rp * 1.03, hP, 40), pm);
-      puck.rotation.x = Math.PI / 2;
-      puck.position.set(p[0], -p[1], hP / 2);
-      puck.castShadow = true;
-      puck.receiveShadow = true;
-      group.add(puck);
-      const pOut = new THREE.Mesh(new THREE.CylinderGeometry(Rp + w * T().outline * 0.5, Rp * 1.03 + w * T().outline * 0.5, hP + w * 0.06, 40), outlineMat());
-      pOut.rotation.x = Math.PI / 2;
-      pOut.position.copy(puck.position);
-      group.add(pOut);
-      const hole = new THREE.Mesh(new THREE.CircleGeometry(w * 0.55, 28), new THREE.MeshBasicMaterial({ color: new THREE.Color(CFG.colors.puckHole) }));
-      hole.position.set(p[0], -p[1], hP + 0.3);
-      group.add(hole);
-    }
+    for (const p of pegs) mats.push(addPuck(group, p, rope.color, L, 0));
     scene.add(group);
     ropes.set(rope.id, { group, mats });
   }
   built = { key: buildKey(S, L), ropes, flyers: [] };
+}
+
+// Цветная шайба-гвоздик с отверстием и контуром (lift — поднять над доской, когда в руке)
+function addPuck(group, p, colorIdx, L, lift) {
+  const w = L.ropeW;
+  const Rp = L.cell * T().puckR;
+  const hP = w * T().puckH;
+  const pm = toonMaterial(CFG.wool[colorIdx].main);
+  const puck = new THREE.Mesh(new THREE.CylinderGeometry(Rp, Rp * 1.03, hP, 40), pm);
+  puck.rotation.x = Math.PI / 2;
+  puck.position.set(p[0], -p[1], hP / 2 + lift);
+  puck.castShadow = true;
+  puck.receiveShadow = true;
+  group.add(puck);
+  const pOut = new THREE.Mesh(new THREE.CylinderGeometry(Rp + w * T().outline * 0.5, Rp * 1.03 + w * T().outline * 0.5, hP + w * 0.06, 40), outlineMat());
+  pOut.rotation.x = Math.PI / 2;
+  pOut.position.copy(puck.position);
+  group.add(pOut);
+  const hole = new THREE.Mesh(new THREE.CircleGeometry(w * 0.55, 28), new THREE.MeshBasicMaterial({ color: new THREE.Color(CFG.colors.puckHole) }));
+  hole.position.set(p[0], -p[1], hP + 0.3 + lift);
+  group.add(hole);
+  return pm;
+}
+
+// Верёвка в руке: от закреплённого конца к пальцу, конец поднят над доской
+function dragRope(S, L) {
+  const d = S.drag;
+  const rope = S.level.ropes.find((r) => r.id === d.id);
+  const w = L.ropeW;
+  const fixed = L.peg(...rope.pts[1 - d.end]);
+  const hand = [d.bx, d.by];
+  const lift = w * T().dragLift;
+  const hP = w * T().puckH;
+  const g = new THREE.Group();
+  const n = 24;
+  const pts = [];
+  const dx = hand[0] - fixed[0];
+  const dy = hand[1] - fixed[1];
+  const len = Math.hypot(dx, dy) || 1;
+  const sag = (rope.sags?.[0] || 0) * len;
+  for (let k = 0; k <= n; k++) {
+    const t = k / n;
+    const bow = Math.sin(t * Math.PI) * sag;
+    const x = fixed[0] + dx * t + (-dy / len) * bow;
+    const y = fixed[1] + dy * t + (dx / len) * bow;
+    const z = hP + w * 0.35 + (lift + w * 0.2) * t * t;
+    pts.push(new THREE.Vector3(x, -y, z));
+  }
+  g.add(twistedRope(pts, w / 2, rope.color).group);
+  addPuck(g, fixed, rope.color, L, 0);
+  addPuck(g, hand, rope.color, L, lift);
+  // куда упадёт: подсветка ближайшей лунки
+  return g;
 }
 
 // Перекрученная пара: на общей оси две верёвки идут по спирали друг вокруг друга (вокруг оси жгута),
@@ -447,11 +486,22 @@ function twistPair(a, b, shapes, L, w) {
   }
 }
 
-const buildKey = (S, L) => [S.level.n, S.level.ropes.length, L.W, L.H, L.ropeW.toFixed(2), S.levelStamp || 0].join(':');
+const buildKey = (S, L) => [S.level.n, S.level.ropes.length, L.W, L.H, L.ropeW.toFixed(2), S.boardStamp || 0, S.drag ? 'd' + S.drag.id : ''].join(':');
+
+let dragGroup = null;
 
 export function render3D(S, L, now) {
   if (!renderer) return;
   if (!built || built.key !== buildKey(S, L)) buildLevel(S, L);
+  if (dragGroup) {
+    scene.remove(dragGroup);
+    disposeObj(dragGroup);
+    dragGroup = null;
+  }
+  if (S.drag) {
+    dragGroup = dragRope(S, L);
+    scene.add(dragGroup);
+  }
   for (const rope of S.level.ropes) {
     const r = built.ropes.get(rope.id);
     if (!r) continue;
@@ -471,6 +521,8 @@ export function render3D(S, L, now) {
       if (t < 1) glow = 0.22 + 0.22 * Math.sin(t * Math.PI * 4);
       else S.highlights.delete(rope.id);
     }
+    // распутана, но ждёт места — мягко мигает
+    if (S.waiting && S.waiting.has(rope.id)) glow = Math.max(glow, 0.12 + 0.12 * Math.sin(now / 180));
     for (const m of r.mats) m.emissiveIntensity = glow;
   }
   // летящие верёвки: трубка пересобирается каждый кадр, летят на высоте flyHeight

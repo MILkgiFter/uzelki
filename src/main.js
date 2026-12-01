@@ -1,8 +1,9 @@
 // Ввод, состояние, игровой цикл.
 import { CFG } from './config.js';
-import { generateLevel, buildCrossings, blockersOf, canRemove, unitOf, units, canPlaceUnit } from './level.js';
-import { createBank, reserve, arriveSpool, arriveBuffer, advance, canPlace, bankDone } from './spools.js';
-import { loadInventory, saveInventory, spend, lastMoveIndex, undo as undoHistory } from './boosters.js';
+import { buildCrossings } from './level.js';
+import { generateUntangle, tangleMap, applyMove, canMoveTo } from './untangle.js';
+import { createBank, cloneBank, reserve, arriveSpool, arriveBuffer, advance, canPlace, bankDone } from './spools.js';
+import { loadInventory, saveInventory, spend } from './boosters.js';
 import { makeFlyer, stepFlyer } from './physics.js';
 import { loadSettings, saveSettings, feedback, unlockAudio, silence } from './sound.js';
 import { initGL, resizeGL, renderGL, glReady, setGLStyle } from './glrender.js';
@@ -66,10 +67,17 @@ let view = null;
 const clock = () => (manualClock ?? performance.now());
 
 function loadLevel(n) {
-  const level = generateLevel(n);
+  const level = generateUntangle(n);
   S = {
     level,
-    crossings: buildCrossings(level.ropes),
+    crossings: null,
+    tangle: null,
+    movesLeft: level.moves,
+    waiting: new Set(), // распутаны, но некуда лететь — ждут места
+    snapshots: [], // состояния до каждого хода — для отмены
+    drag: null, // { id, end, bx, by } — конец верёвки в руке
+    topZ: level.ropes.length,
+    boardStamp: 0,
     bank: createBank(level.queue, level.slots, level.bufferCap),
     baseCap: level.bufferCap,
     extraSlots: 0,
@@ -105,6 +113,158 @@ function loadLevel(n) {
   };
   localStorage.setItem(CFG.saveKey, String(n));
   resize();
+  recompute();
+}
+
+// ---------- Распутывание ----------
+
+const boardRopes = () => S.level.ropes.filter((r) => !S.removed.has(r.id));
+
+// Пересчитать пересечения (для «кто сверху» в 3D) и запутанность после изменений на доске
+function recompute() {
+  S.crossings = buildCrossings(S.level.ropes);
+  S.tangle = tangleMap(boardRopes());
+  S.boardStamp++;
+}
+
+// Снять верёвку с доски и отправить на катушку/в буфер. false — места нет
+function depart(rope, now) {
+  if (!canPlace(S.bank, rope.color)) return false;
+  const dest = reserve(S.bank, rope.color);
+  S.removed.add(rope.id);
+  S.waiting.delete(rope.id);
+  const pts = ropePixels(rope, L);
+  puff(pts, rope.color);
+  feedback(settings, 'pop');
+  const target = dest.to === 'spool' ? L.slots[dest.slot] : L.buffer[dest.index];
+  let tx = target.x;
+  let ty = target.y;
+  if (gfxStyle === '3d' && three) [tx, ty] = three.screenToBoard(target.x, target.y, three.flyHeight(L));
+  const f = makeFlyer(pts, rope.color, { x: tx, y: ty });
+  f.dest = dest;
+  f.total = f.ps.length;
+  S.flyers.push(f);
+  return true;
+}
+
+// Все распутанные верёвки улетают (или ждут места); улетевшая может освободить другие
+function settle(now) {
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const rope of boardRopes().sort((a, b) => b.z - a.z)) {
+      if (S.tangle.get(rope.id)?.size) continue;
+      if (depart(rope, now)) {
+        recompute();
+        changed = true;
+        break;
+      }
+      S.waiting.add(rope.id);
+    }
+  }
+}
+
+function snapshot() {
+  S.snapshots.push({
+    ropes: S.level.ropes.map((r) => ({ id: r.id, pts: r.pts.map((q) => q.slice()), z: r.z })),
+    removed: new Set(S.removed),
+    bank: cloneBank(S.bank),
+    waiting: new Set(S.waiting),
+    movesLeft: S.movesLeft,
+    topZ: S.topZ,
+  });
+  if (S.snapshots.length > 30) S.snapshots.shift();
+}
+
+function restoreSnapshot(sn) {
+  for (const saved of sn.ropes) {
+    const r = S.level.ropes.find((x) => x.id === saved.id);
+    r.pts = saved.pts;
+    r.z = saved.z;
+    delete r._path;
+  }
+  Object.assign(S, {
+    removed: sn.removed,
+    bank: sn.bank,
+    waiting: sn.waiting,
+    movesLeft: sn.movesLeft,
+    topZ: sn.topZ,
+    flyers: [],
+    coils: [],
+    slotAnim: [],
+    spin: [],
+    lost: false,
+    cutMode: false,
+    drag: null,
+  });
+  recompute();
+}
+
+// Клетка доски под точкой раскладки (или null, если далеко от лунки)
+function holeAt(bx, by) {
+  const c = Math.round((bx - L.bx) / L.cell - 0.5);
+  const r = Math.round((by - L.by) / L.cell - 0.5);
+  if (c < 0 || r < 0 || c >= S.level.cols || r >= S.level.rows) return null;
+  const [px, py] = L.peg(c, r);
+  return Math.hypot(bx - px, by - py) <= L.cell * CFG.untangle.dropRadius ? [c, r] : null;
+}
+
+// Точка экрана → раскладка на высоте шайб
+function boardPoint(x, y) {
+  if (gfxStyle === '3d' && three) return three.screenToBoard(x, y, L.ropeW * CFG.three.puckH);
+  return [x, y];
+}
+
+function tryGrab(x, y) {
+  const [bx, by] = boardPoint(x, y);
+  let best = null;
+  for (const rope of boardRopes()) {
+    rope.pts.forEach((q, end) => {
+      const [px, py] = L.peg(q[0], q[1]);
+      const d = Math.hypot(bx - px, by - py);
+      if (d <= L.cell * CFG.untangle.grabRadius && (!best || d < best.d || (d === best.d && rope.z > best.z))) best = { id: rope.id, end, d, z: rope.z };
+    });
+  }
+  if (!best) return false;
+  S.drag = { id: best.id, end: best.end, bx, by };
+  feedback(settings, 'click');
+  return true;
+}
+
+function dragTo(x, y) {
+  if (!S.drag) return;
+  [S.drag.bx, S.drag.by] = boardPoint(x, y);
+}
+
+// Отпустить конец: ход, если над подходящей свободной лункой
+function drop(now = clock()) {
+  const d = S.drag;
+  if (!d) return false;
+  S.drag = null;
+  const rope = S.level.ropes.find((r) => r.id === d.id);
+  const q = holeAt(d.bx, d.by);
+  if (!q || (q[0] === rope.pts[d.end][0] && q[1] === rope.pts[d.end][1])) {
+    S.boardStamp++;
+    return false;
+  }
+  if (!canMoveTo(boardRopes(), rope, d.end, q, S.level.cols, S.level.rows)) {
+    S.shakes.set(rope.id, now);
+    feedback(settings, 'denied');
+    S.boardStamp++;
+    return false;
+  }
+  return doMove({ id: d.id, end: d.end, to: q }, now);
+}
+
+function doMove(m, now = clock()) {
+  if (S.removed.has(m.id) || S.movesLeft <= 0) return false;
+  snapshot();
+  applyMove(S.level.ropes, m, ++S.topZ);
+  S.movesLeft--;
+  feedback(settings, 'drop');
+  recompute();
+  settle(now);
+  return true;
 }
 
 function resize() {
@@ -125,7 +285,7 @@ function resize() {
 
 function boosterEnabled(key) {
   if (!S || S.won || !(inv[key] > 0)) return false;
-  if (key === 'undo') return lastMoveIndex(S.history) >= 0;
+  if (key === 'undo') return S.snapshots.length > 0;
   if (key === 'slot') return S.extraSlots < CFG.boosters.maxExtraSlots;
   if (key === 'scissors') return !S.lost;
   return false;
@@ -148,18 +308,18 @@ function useBooster(key) {
     return false;
   }
   if (key === 'undo') {
-    const res = undoHistory(S.level, S.baseCap, S.history);
-    if (!res) return false;
+    const sn = S.snapshots.pop();
+    if (!sn) return false;
     spend(inv, 'undo');
     feedback(settings, 'undo');
-    Object.assign(S, res, { flyers: [], coils: [], slotAnim: [], spin: [], lost: false, cutMode: false });
+    restoreSnapshot(sn);
   } else if (key === 'slot') {
     spend(inv, 'slot');
     feedback(settings, 'slot');
     S.bank.buffer.push(null);
+    for (const sn of S.snapshots) sn.bank.buffer.push(null);
     S.level.bufferCap++;
     S.extraSlots++;
-    S.history.push({ type: 'slot' });
     S.lost = false;
     resize();
     S.bufferFlash = undefined;
@@ -296,11 +456,8 @@ async function claimWin(withAd) {
 async function adContinue() {
   if (!(await rewarded())) return;
   S.adContinueUsed = true;
-  S.bank.buffer.push(null);
-  S.level.bufferCap++;
-  S.history.push({ type: 'slot' });
+  S.movesLeft += CFG.untangle.adMoves;
   S.lost = false;
-  resize();
   feedback(settings, 'slot');
 }
 
@@ -373,7 +530,7 @@ function onTap(x, y) {
     if (b.key === 'restart') {
       feedback(settings, 'click');
       loadLevel(S.level.n);
-    } else if (b.key === 'adSlot') adContinue();
+    } else if (b.key === 'adMoves') adContinue();
     else if (!(inv[b.key] > 0)) {
       openShop();
       toast('Бустеры закончились — купи за монеты');
@@ -406,54 +563,31 @@ function onTap(x, y) {
     useBooster(bb.key);
     return;
   }
-  // в 3D тап переводится лучом из камеры на высоту верёвок
-  const in3D = gfxStyle === '3d' && three;
-  const [hx, hy] = in3D ? three.screenToBoard(x, y, three.tapHeight(L)) : [x, y];
-  const id = hitRope(S.level, S.removed, L, hx, hy);
-  if (id === null) return;
-  const cutting = S.cutMode;
-  if (!cutting) {
-    const blockers = blockersOf(S.level, S.crossings, S.removed, id);
-    if (blockers.length) {
+  // ножницы: срезать любую верёвку — она улетает сразу
+  if (S.cutMode) {
+    const in3D = gfxStyle === '3d' && three;
+    const [hx, hy] = in3D ? three.screenToBoard(x, y, three.tapHeight(L)) : [x, y];
+    const id = hitRope(S.level, S.removed, L, hx, hy);
+    if (id === null) return;
+    const rope = S.level.ropes.find((r) => r.id === id);
+    if (!canPlace(S.bank, rope.color)) {
       S.shakes.set(id, now);
-      for (const bid of blockers) S.highlights.set(bid, now);
-      feedback(settings, 'blocked');
+      S.bufferFlash = now;
+      feedback(settings, 'denied');
       return;
     }
-  }
-  // снимается верёвка или вся перекрученная пара — места нужны всем
-  const unit = unitOf(S.level, id);
-  if (!canPlaceUnit(S.bank, unit)) {
-    // некуда класть: буфер полон
-    for (const r of unit) S.shakes.set(r.id, now);
-    S.bufferFlash = now;
-    feedback(settings, 'denied');
-    return;
-  }
-  if (cutting) {
+    snapshot();
     feedback(settings, 'snip');
     spend(inv, 'scissors');
     saveInventory(localStorage, inv);
     S.cutMode = false;
+    depart(rope, now);
+    recompute();
+    settle(now);
+    return;
   }
-  S.history.push(unit.length > 1 ? { type: 'pair', ids: unit.map((r) => r.id), cut: cutting } : { type: cutting ? 'cut' : 'rope', id });
-  if (unit.length > 1) feedback(settings, 'snip'); // пара раскручивается
-  feedback(settings, 'pop');
-  for (const rope of unit) {
-    const dest = reserve(S.bank, rope.color);
-    S.removed.add(rope.id);
-    const pts = ropePixels(rope, L);
-    puff(pts, rope.color);
-    const target = dest.to === 'spool' ? L.slots[dest.slot] : L.buffer[dest.index];
-    // в 3D цель полёта — точка мира под катушкой/лункой на экране
-    let tx = target.x;
-    let ty = target.y;
-    if (in3D) [tx, ty] = three.screenToBoard(target.x, target.y, three.flyHeight(L));
-    const f = makeFlyer(pts, rope.color, { x: tx, y: ty });
-    f.dest = dest;
-    f.total = f.ps.length;
-    S.flyers.push(f);
-  }
+  // иначе — взять конец верёвки
+  tryGrab(x, y);
 }
 
 // ---------- Цикл ----------
@@ -503,8 +637,10 @@ function update(dt, now) {
     }
   });
 
+  // ждущие распутанные верёвки улетают, как только появилось место
+  if (S.waiting.size && !S.won) settle(now);
   const busy = S.flyers.length || S.coils.length || S.slotAnim.some(Boolean);
-  if (busy || S.won || S.lost) return;
+  if (busy || S.won || S.lost || S.drag) return;
   const N = S.level.ropes.length;
   if (S.removed.size === N && bankDone(S.bank)) {
     S.won = true;
@@ -515,24 +651,35 @@ function update(dt, now) {
     feedback(settings, 'win');
     return;
   }
-  const hasMove = units(S.level).some(
-    (u) => canRemove(S.level, S.crossings, S.removed, u[0].id) && canPlaceUnit(S.bank, u),
-  );
-  // с ножницами ход есть, если хоть что-то можно положить
-  const cutMove = S.cutMode && units(S.level).some((u) => !S.removed.has(u[0].id) && canPlaceUnit(S.bank, u));
-  if (!hasMove && !cutMove) {
+  // проигрыш: ходы кончились, а запутанные верёвки остались
+  const tangled = boardRopes().some((r) => S.tangle.get(r.id)?.size);
+  if (S.movesLeft <= 0 && tangled && !S.cutMode) {
     S.lost = true;
     S.endAt = now;
-    S.cutMode = false;
-    S.loseKeys = [...(adsAvailable() && !S.adContinueUsed ? ['adSlot'] : []), 'undo', 'slot', 'restart'];
+    S.loseKeys = [...(adsAvailable() && !S.adContinueUsed ? ['adMoves'] : []), 'undo', 'restart'];
     feedback(settings, 'lose');
   }
 }
 
+const local = (e) => {
+  const rect = canvas.getBoundingClientRect();
+  return [e.clientX - rect.left, e.clientY - rect.top];
+};
 canvas.addEventListener('pointerdown', (e) => {
   unlockAudio();
-  const rect = canvas.getBoundingClientRect();
-  onTap(e.clientX - rect.left, e.clientY - rect.top);
+  canvas.setPointerCapture?.(e.pointerId);
+  onTap(...local(e));
+});
+canvas.addEventListener('pointermove', (e) => dragTo(...local(e)));
+canvas.addEventListener('pointerup', (e) => {
+  dragTo(...local(e));
+  drop();
+});
+canvas.addEventListener('pointercancel', () => {
+  if (S.drag) {
+    S.drag = null;
+    S.boardStamp++;
+  }
 });
 window.addEventListener('resize', resize);
 
@@ -604,6 +751,10 @@ if (import.meta.env.DEV) {
     settings,
     openShop,
     onShopTap,
+    doMove,
+    tryGrab,
+    dragTo,
+    drop,
     now: clock,
     loadLevel,
     onTap,

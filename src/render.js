@@ -815,12 +815,12 @@ function drawLose(ctx, S, L, now) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = `800 28px ${FONT}`;
-  ctx.fillText('Узел затянулся', L.W / 2, top + 44);
+  ctx.fillText('Ходы закончились', L.W / 2, top + 44);
   ctx.fillStyle = C.textSoft;
   ctx.font = `600 15px ${FONT}`;
-  ctx.fillText('Свободные верёвки некуда положить', L.W / 2, top + 76);
+  ctx.fillText('Возьми ещё ходов или начни заново', L.W / 2, top + 76);
   for (const b of buttons) {
-    if (b.key === 'adSlot') pillButton(ctx, b, '+1 место бесплатно', { primary: true, ad: true });
+    if (b.key === 'adMoves') pillButton(ctx, b, '+' + CFG.untangle.adMoves + ' ходов бесплатно', { primary: true, ad: true });
     else if (b.key === 'restart') pillButton(ctx, b, 'Начать заново');
     else {
       const label = b.key === 'undo' ? 'Отменить ход' : '+1 место в буфере';
@@ -1175,6 +1175,20 @@ export function draw(ctx, S, L, now) {
     }
     ctx.globalAlpha = 1;
   });
+  // счётчик ходов слева от катушек
+  if (S.movesLeft !== undefined && !S.recording) {
+    const low = S.movesLeft <= 2;
+    ctx.font = `800 13px ${FONT}`;
+    const t1 = 'ХОДЫ';
+    ctx.fillStyle = C.textSoft;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const mx = 46;
+    ctx.fillText(t1, mx, L.slots[0].y - 16);
+    ctx.font = `900 26px ${FONT}`;
+    ctx.fillStyle = low ? C.danger : C.text;
+    ctx.fillText(String(S.movesLeft), mx, L.slots[0].y + 10);
+  }
   const left = bank.queue.length - bank.qi;
   if (left > 0) {
     ctx.fillStyle = C.textSoft;

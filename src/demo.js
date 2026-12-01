@@ -1,7 +1,5 @@
 // Запись ролика: /?demo&level=7 — игра сама проходит уровень, каждый кадр уходит на dev-сервер
 // (vite.config.js → video/frames/), потом ffmpeg собирает mp4 (npm run video).
-import { solve } from './level.js';
-import { hitRope, ropePixels } from './render.js';
 import { CFG } from './config.js';
 import { silence } from './sound.js';
 
@@ -23,7 +21,6 @@ export async function runDemo(api) {
   const S = api.state;
   S.showTaps = true;
   S.recording = true;
-  const sol = solve(S.level);
 
   let frame = 0;
   // кадр = WebGL-слой + интерфейс поверх
@@ -47,18 +44,24 @@ export async function runDemo(api) {
     }
   };
   const busy = () => S.flyers.length || S.coils.length || S.slotAnim.some(Boolean);
-  // точка на верёвке, по которой попадание точно определится как эта верёвка
-  const tapPoint = (id) => {
-    const rope = S.level.ropes.find((r) => r.id === id);
-    const px = ropePixels(rope, api.layout);
-    for (const t of [0.5, 0.35, 0.65, 0.2, 0.8]) {
-      for (let i = 0; i < px.length - 1; i++) {
-        const x = px[i][0] + (px[i + 1][0] - px[i][0]) * t;
-        const y = px[i][1] + (px[i + 1][1] - px[i][1]) * t;
-        if (hitRope(S.level, S.removed, api.layout, x, y) === id) return api.toScreen(x, y);
-      }
+  const L = () => api.layout;
+  // плавно перенести конец верёвки «пальцем» и отпустить над лункой
+  const dragMove = async (m) => {
+    const rope = S.level.ropes.find((r) => r.id === m.id);
+    const from = L().peg(...rope.pts[m.end]);
+    const to = L().peg(...m.to);
+    S.drag = { id: m.id, end: m.end, bx: from[0], by: from[1] };
+    const [sx, sy] = api.toScreen(from[0], from[1]);
+    S.fx.push({ kind: 'ring', x: sx, y: sy, vx: 0, vy: 0, g: 0, r: 12, color: '#FFFFFF', t0: api.now(), life: 480 });
+    const steps = Math.round(((Number(params.get('dragMs')) || 420) * fps) / 1000);
+    for (let k = 1; k <= steps; k++) {
+      const t = k / steps;
+      const e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      S.drag.bx = from[0] + (to[0] - from[0]) * e;
+      S.drag.by = from[1] + (to[1] - from[1]) * e;
+      await wait(1000 / fps);
     }
-    return null;
+    api.drop();
   };
 
   await fetch('/__frames/start', { method: 'POST' });
@@ -66,23 +69,14 @@ export async function runDemo(api) {
 
   api.advance(1000 / fps, fps);
   S.caption = { text: 'Сможешь распутать?', from: api.now(), to: api.now() + 2200, size: 28 };
-  await wait(900);
+  await wait(1000);
 
-  // показать, что придавленную верёвку снять нельзя
-  const blocked = S.level.ropes.find((r) => S.crossings.get(r.id).some((o) => S.level.ropes.find((x) => x.id === o).z > r.z));
-  const bp = blocked && tapPoint(blocked.id);
-  if (bp) {
-    api.onTap(...bp);
-    await wait(800);
-  }
-
-  for (const id of sol) {
+  for (const m of S.level.solution) {
     let guard = 0;
-    while (busy() && guard++ < 120) await wait(1000 / fps);
-    const p = tapPoint(id);
-    if (!p) throw new Error('не попасть в верёвку ' + id);
-    api.onTap(...p);
-    await wait(Number(params.get('gap')) || 260);
+    while (busy() && guard++ < 60) await wait(1000 / fps);
+    if (S.removed.has(m.id)) continue;
+    await dragMove(m);
+    await wait(Number(params.get('gap')) || 300);
   }
   let guard = 0;
   while (!S.won && guard++ < 200) await wait(1000 / fps);
