@@ -424,17 +424,11 @@ function buildLevel(S, L) {
     const nodes = shapes.get(rope.id);
     const pegs = ropePegs(rope, L);
     // у самого гвоздика верёвка уходит вниз, в отверстие шайбы
-    // у кольца верёвка плавно (по косинусу) опускается от внешнего края кольца в отверстие —
-    // без резкого нырка и без пережима на ободе
-    const Rp = L.cell * T().puckR;
+    const holeR = L.cell * T().puckR * T().holeK * 1.4;
     for (const n of nodes) {
       for (const p of pegs) {
         const d = Math.hypot(n[0] - p[0], n[1] - p[1]);
-        if (d >= Rp) continue;
-        const zRim = hP + w / 2;
-        const zIn = hP * T().holeDepth;
-        const k = (1 - Math.cos((Math.PI * d) / Rp)) / 2; // 0 в центре, 1 на краю
-        n[2] = Math.min(n[2], zIn + (zRim - zIn) * k);
+        if (d < holeR) n[2] = Math.min(n[2], hP + w / 2 - (hP + w * 0.6) * (1 - d / holeR));
       }
     }
     const group = new THREE.Group();
