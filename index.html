@@ -3,18 +3,128 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-    <meta name="theme-color" content="#F4EBDD" />
+    <meta name="theme-color" content="#F6EAD6" />
     <title>Узелки</title>
     <style>
-      html, body { margin: 0; height: 100%; background: #F4EBDD; overflow: hidden; }
+      html, body { margin: 0; height: 100%; background: #F6EAD6; overflow: hidden; }
       canvas { display: block; position: absolute; left: 0; top: 0; touch-action: none; -webkit-tap-highlight-color: transparent; user-select: none; }
       #gl, #three { pointer-events: none; }
+
+      /* Заставка: логотип студии → «Узелки» с полосой загрузки. Стиль как у игры: тёмный контур, тень ступенькой */
+      #splash { position: fixed; inset: 0; z-index: 10; background: #F6EAD6; transition: opacity 0.35s ease; user-select: none; -webkit-user-select: none; }
+      #splash.hide { opacity: 0; pointer-events: none; }
+      #splash[hidden] { display: none; }
+      .scene { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: opacity 0.3s ease; }
+      .scene.off { opacity: 0; pointer-events: none; }
+      .scene svg { overflow: visible; }
+      .ink { stroke: #2B1E1A; stroke-linejoin: round; stroke-linecap: round; }
+      .word { font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif; font-weight: 900; paint-order: stroke; stroke: #2B1E1A; stroke-linejoin: round; }
+
+      /* студия */
+      .carton { transform-origin: 120px 200px; animation: pop 0.7s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+      .bow { transform-origin: 119px 58px; animation: wiggle 1.4s ease-in-out 0.6s infinite; }
+      .blink { transform-origin: 105px 132px; animation: blink 3s ease-in-out 1s infinite; }
+      .studio-name { animation: rise 0.5s ease-out 0.25s both; }
+      .studio-sub { animation: rise 0.5s ease-out 0.4s both; }
+
+      /* игра */
+      .title tspan { animation: drop 0.55s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+      .knot { animation: rise 0.6s ease-out 0.35s both; }
+      .bar { width: min(240px, 70vw); height: 22px; margin-top: 26px; border: 3px solid #2B1E1A; border-radius: 14px; background: #EBDDC6; box-shadow: 0 4px 0 #2B1E1A; overflow: hidden; box-sizing: border-box; }
+      .fill { height: 100%; width: 0; border-radius: 10px; background: repeating-linear-gradient(-45deg, #FF8A2F 0 9px, #EE7020 9px 18px); background-size: 25.5px 100%; animation: stripes 0.8s linear infinite; border-right: 3px solid #2B1E1A; box-sizing: border-box; }
+      .loading { margin-top: 12px; font: 800 14px ui-rounded, "SF Pro Rounded", system-ui, sans-serif; color: #94645A; }
+
+      @keyframes pop { 0% { transform: scale(0.4); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+      @keyframes wiggle { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-7deg); } 75% { transform: rotate(7deg); } }
+      @keyframes blink { 0%, 92%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.1); } }
+      @keyframes rise { 0% { transform: translateY(18px); opacity: 0; } 100% { transform: none; opacity: 1; } }
+      @keyframes drop { 0% { transform: translateY(-40px); opacity: 0; } 100% { transform: none; opacity: 1; } }
+      @keyframes stripes { to { background-position: 25.5px 0; } }
+      @media (prefers-reduced-motion: reduce) { #splash * { animation: none !important; } }
     </style>
   </head>
   <body>
     <canvas id="gl"></canvas>
     <canvas id="three" style="display:none"></canvas>
     <canvas id="game"></canvas>
+
+    <div id="splash">
+      <!-- 1. Логотип студии: пакет молока с бантиком -->
+      <div class="scene" id="scene-studio">
+        <svg width="220" height="230" viewBox="20 20 200 210" aria-hidden="true">
+          <ellipse cx="122" cy="214" rx="58" ry="8" fill="rgba(120,60,30,0.16)" />
+          <g class="carton">
+            <!-- бок и крыша -->
+            <path class="ink" d="M150 104 L180 90 L180 196 L150 210 Z" fill="#E8D3B2" stroke-width="5" />
+            <path class="ink" d="M150 104 L118 68 L148 54 L180 90 Z" fill="#DCC29C" stroke-width="5" />
+            <!-- перед: свет и тень ступенькой -->
+            <path class="ink" d="M64 104 L150 104 L150 210 L64 210 Z" fill="#F2E3C9" stroke-width="5" />
+            <path d="M66.5 106.5 L147.5 106.5 L147.5 196 L66.5 196 Z" fill="#FFF8EC" />
+            <path class="ink" d="M64 104 L150 104 L150 210 L64 210 Z" fill="none" stroke-width="5" />
+            <path class="ink" d="M64 104 L118 68 L150 104 Z" fill="#FFF8EC" stroke-width="5" />
+            <!-- лента подарка -->
+            <path class="ink" d="M64 172 L150 172 L180 158 L180 174 L150 188 L64 188 Z" fill="#FF4F6D" stroke-width="4.5" />
+            <path class="ink" d="M150 172 L150 188" fill="none" stroke-width="3" />
+            <!-- мордочка -->
+            <g class="blink">
+              <circle cx="92" cy="132" r="6" fill="#2B1E1A" />
+              <circle cx="122" cy="132" r="6" fill="#2B1E1A" />
+              <circle cx="94" cy="130" r="1.8" fill="#FFF" />
+              <circle cx="124" cy="130" r="1.8" fill="#FFF" />
+            </g>
+            <ellipse cx="80" cy="148" rx="7" ry="4.5" fill="#FF9DB0" />
+            <ellipse cx="134" cy="148" rx="7" ry="4.5" fill="#FF9DB0" />
+            <path class="ink" d="M99 145 Q107 154 115 145" fill="none" stroke-width="4" />
+            <!-- блик -->
+            <path d="M74 118 L74 150 M74 160 L74 161" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" opacity="0.95" />
+            <!-- бант на крыше -->
+            <g class="bow">
+              <path class="ink" d="M119 60 C96 40, 88 66, 117 63 Z" fill="#FF4F6D" stroke-width="4.5" />
+              <path class="ink" d="M121 60 C144 38, 154 66, 123 63 Z" fill="#FF4F6D" stroke-width="4.5" />
+              <path class="ink" d="M116 64 L108 82 M124 64 L132 82" fill="none" stroke="#2B1E1A" stroke-width="10" />
+              <path d="M116 64 L108 82 M124 64 L132 82" fill="none" stroke="#FF4F6D" stroke-width="5" stroke-linecap="round" />
+              <circle class="ink" cx="120" cy="62" r="7" fill="#EC3555" stroke-width="4.5" />
+              <path d="M101 52 L106 50" stroke="#FFF" stroke-width="3" stroke-linecap="round" />
+            </g>
+          </g>
+        </svg>
+        <svg width="300" height="96" viewBox="0 0 300 96" aria-label="MILkgiFter Games">
+          <text class="word studio-name" x="150" y="46" text-anchor="middle" font-size="44" fill="#FF8A2F" stroke-width="9">MILkgiFter</text>
+          <text class="word studio-sub" x="150" y="84" text-anchor="middle" font-size="18" fill="#2B1E1A" stroke-width="0" letter-spacing="8">GAMES</text>
+        </svg>
+      </div>
+
+      <!-- 2. Заставка игры с загрузкой -->
+      <div class="scene off" id="scene-game">
+        <svg width="320" height="110" viewBox="0 0 320 110" aria-label="Узелки">
+          <text class="word title" x="160" y="82" text-anchor="middle" font-size="68" stroke-width="11">
+            <tspan fill="#FF4F6D" style="animation-delay:0s">У</tspan><tspan fill="#3D8BFF" style="animation-delay:0.06s">з</tspan><tspan fill="#FFC738" style="animation-delay:0.12s">е</tspan><tspan fill="#22C98A" style="animation-delay:0.18s">л</tspan><tspan fill="#9D5CFF" style="animation-delay:0.24s">к</tspan><tspan fill="#FF8A2F" style="animation-delay:0.3s">и</tspan>
+          </text>
+        </svg>
+        <!-- два кольца и верёвка с петлёй, как на доске -->
+        <svg class="knot" width="260" height="120" viewBox="0 0 260 120" aria-hidden="true">
+          <!-- нижний кусок, потом верхний поверх: видно, где верёвка перекрещивается -->
+          <path class="ink" d="M48 82 C90 82, 108 20, 132 30 C156 40, 124 82, 104 62" fill="none" stroke-width="20" stroke-linecap="round" />
+          <path d="M48 82 C90 82, 108 20, 132 30 C156 40, 124 82, 104 62" fill="none" stroke="#3D8BFF" stroke-width="12" stroke-linecap="round" />
+          <path d="M48 82 C90 82, 108 20, 132 30 C156 40, 124 82, 104 62" fill="none" stroke="#1D5FD0" stroke-width="12" stroke-dasharray="3 7" opacity="0.5" />
+          <path class="ink" d="M104 62 C86 44, 170 34, 212 82" fill="none" stroke-width="20" stroke-linecap="butt" />
+          <path d="M104 62 C86 44, 170 34, 212 82" fill="none" stroke="#3D8BFF" stroke-width="12" stroke-linecap="round" />
+          <path d="M104 62 C86 44, 170 34, 212 82" fill="none" stroke="#1D5FD0" stroke-width="12" stroke-dasharray="3 7" opacity="0.5" />
+          <path d="M150 50 C165 52, 180 60, 190 68" fill="none" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round" opacity="0.9" />
+          <circle class="ink" cx="48" cy="82" r="19" fill="none" stroke-width="20" />
+          <circle cx="48" cy="82" r="19" fill="none" stroke="#3D8BFF" stroke-width="12" />
+          <circle cx="48" cy="82" r="10" fill="#3A2A24" />
+          <path d="M34 72 A19 19 0 0 1 44 64" fill="none" stroke="#FFF" stroke-width="3.5" stroke-linecap="round" />
+          <circle class="ink" cx="212" cy="82" r="19" fill="none" stroke-width="20" />
+          <circle cx="212" cy="82" r="19" fill="none" stroke="#3D8BFF" stroke-width="12" />
+          <circle cx="212" cy="82" r="10" fill="#3A2A24" />
+          <path d="M198 72 A19 19 0 0 1 208 64" fill="none" stroke="#FFF" stroke-width="3.5" stroke-linecap="round" />
+        </svg>
+        <div class="bar"><div class="fill" id="splash-fill"></div></div>
+        <div class="loading">Загрузка…</div>
+      </div>
+    </div>
+
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

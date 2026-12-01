@@ -14,6 +14,7 @@ import {
 } from './economy.js';
 import { initAds, adsAvailable, adProvider, showRewarded, betweenLevels } from './ads.js';
 import { initShop, shopAvailable, shopItems, buy, restore } from './shop.js';
+import { runSplash } from './splash.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -35,10 +36,11 @@ function setStyle(st) {
 const threeCanvas = document.getElementById('three');
 let three = null; // модуль three3d.js, когда загружен
 let threeLoading = false;
+let threeReady = null; // промис загрузки 3D (для заставки)
 function ensure3D() {
   if (three || threeLoading) return;
   threeLoading = true;
-  import('./three3d.js')
+  threeReady = import('./three3d.js')
     .then((m) => {
       m.init3D(threeCanvas, { preserve: query.has('demo') });
       three = m;
@@ -759,6 +761,9 @@ function render(now) {
 const saved = parseInt(localStorage.getItem(CFG.saveKey) || '1', 10);
 loadLevel(Number.isFinite(saved) && saved > 0 ? saved : 1);
 requestAnimationFrame(frame);
+// заставка уходит, когда 3D загружен и нарисован первый кадр; в демо и с ?nosplash её нет
+const nextFrames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+runSplash({ ready: (threeReady || Promise.resolve()).then(nextFrames), skip: query.has('demo') || query.has('nosplash') });
 initAds({ onAdState, dev: import.meta.env.DEV });
 initShop({ deliver, onChange: refreshShop }, { dev: import.meta.env.DEV });
 

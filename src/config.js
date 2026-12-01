@@ -8,6 +8,15 @@ export const CFG = {
     use: { spoolDone: 'spoolDoneC', coin: 'spoolDoneD' },
   },
 
+  // Заставка: логотип студии, потом «Узелки» с полосой загрузки
+  splash: {
+    studioMs: 1700, // сколько виден логотип MILkgiFter Games
+    minTitleMs: 900, // заставка игры видна не меньше
+    finishMs: 250, // полоса добегает до конца после загрузки
+    progressTau: 1200, // скорость «ползущей» полосы, мс
+    fadeMs: 350, // исчезновение (совпадает с transition в index.html)
+  },
+
   // Раскладка экрана (в CSS-пикселях)
   hudH: 56,
   spoolAreaH: 96,
