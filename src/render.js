@@ -1272,21 +1272,21 @@ function drawFlatScene(ctx, S, L, now) {
 
 // ---------- Распутывание: узлы и подсказка ----------
 
-// Мигающие красные кольца на каждом пересечении — видно, где верёвки запутаны
+// Тонкие мигающие красные колечки на пересечениях — видно, где узел, и сам узел не закрыт
 function drawKnots(ctx, S, L, now) {
-  const pulse = 0.5 + 0.5 * Math.sin(now / 220);
+  const pulse = 0.5 + 0.5 * Math.sin(now / 240);
   for (const k of S.knots) {
     if (S.drag && (k.a === S.drag.id || k.b === S.drag.id)) continue;
     const [px, py] = L.peg(k.x, k.y);
     const [x, y] = S.toScreen(px, py);
-    const r = L.ropeW * (0.95 + 0.25 * pulse);
-    ctx.globalAlpha = 0.35 + 0.25 * pulse;
-    ctx.fillStyle = C.knot;
+    const r = L.ropeW * (1.05 + 0.18 * pulse);
+    ctx.globalAlpha = 0.55 + 0.4 * pulse;
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 5;
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalAlpha = 0.9;
-    ctx.strokeStyle = '#FFFFFF';
+    ctx.stroke();
+    ctx.strokeStyle = C.knot;
     ctx.lineWidth = 2.5;
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);

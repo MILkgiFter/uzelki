@@ -228,47 +228,40 @@ function strandPaths(pts, r, closed = false) {
 
 const SHADES = [1, 0.9, 1.08];
 
-// Рисунок плетения (косые «ёлочкой» полосы) — повторяется вдоль трубки
+// Рисунок скрутки: тонкие спиральные швы (тёмная линия + светлая грань) — как у витого шнура
 let braidTex = null;
 function braidTexture() {
   if (braidTex) return braidTex;
-  const N = 128;
+  const N = 256;
   const c = document.createElement('canvas');
   c.width = N;
   c.height = N;
   const g = c.getContext('2d');
   g.fillStyle = '#FFFFFF';
   g.fillRect(0, 0, N, N);
-  // половина окружности — полосы «/», другая — «\»: со стороны видно ёлочку плетения
-  for (let half = 0; half < 2; half++) {
-    g.save();
-    g.beginPath();
-    g.rect(0, half * N / 2, N, N / 2);
-    g.clip();
-    for (let k = -4; k < 8; k++) {
-      const x = k * (N / 4);
-      g.fillStyle = 'rgba(0,0,0,0.22)';
+  // u (x) — вдоль верёвки, v (y) — вокруг; линия проходит весь обхват со сдвигом — спираль
+  // за один обхват шов сдвигается на T().twistSpan повторов — спираль идёт вдоль верёвки, а не кольцом
+  const lines = 2;
+  const span = T().twistSpan;
+  for (let k = -lines * (span + 1); k < lines * 2; k++) {
+    const x0 = (k * N) / lines;
+    for (const [dx, col, wdt] of [
+      [0, 'rgba(0,0,0,0.4)', 5],
+      [7, 'rgba(255,255,255,0.6)', 4],
+    ]) {
+      g.strokeStyle = col;
+      g.lineWidth = wdt;
       g.beginPath();
-      if (half === 0) {
-        g.moveTo(x, 0);
-        g.lineTo(x + N / 8, 0);
-        g.lineTo(x + N / 8 + N / 2, N / 2);
-        g.lineTo(x + N / 2, N / 2);
-      } else {
-        g.moveTo(x + N / 2, N / 2);
-        g.lineTo(x + N / 2 + N / 8, N / 2);
-        g.lineTo(x + N / 8, N);
-        g.lineTo(x, N);
-      }
-      g.closePath();
-      g.fill();
+      g.moveTo(x0 + dx, 0);
+      g.lineTo(x0 + dx + N * span, N);
+      g.stroke();
     }
-    g.restore();
   }
   braidTex = new THREE.CanvasTexture(c);
   braidTex.wrapS = THREE.RepeatWrapping;
   braidTex.wrapT = THREE.RepeatWrapping;
   braidTex.colorSpace = THREE.SRGBColorSpace;
+  braidTex.anisotropy = 4;
   return braidTex;
 }
 
@@ -278,11 +271,13 @@ function braidRope(pts, r, colorIdx) {
   const len = curve.getLength();
   const tex = braidTexture().clone();
   tex.needsUpdate = true;
-  tex.repeat.set(Math.max(1, len / (r * 2.4)), 1);
-  const mat = new THREE.MeshToonMaterial({
+  tex.repeat.set(Math.max(1, len / (r * 2 * T().braidLen)), 1);
+  // плавный свет на верёвке (не ступеньки) — объём шнура читается лучше
+  const mat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(CFG.wool[colorIdx].main),
     map: tex,
-    gradientMap: toonGradient(),
+    roughness: 0.55,
+    metalness: 0,
     emissive: new THREE.Color(0xffffff),
     emissiveIntensity: 0,
   });
