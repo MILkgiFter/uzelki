@@ -699,11 +699,15 @@ function render(now) {
   // для 2D-слоя: точка раскладки → экран (в 3D — через камеру, на высоте верёвок)
   S.toScreen = in3D ? (x, y) => three.boardToScreen(x, y, L.ropeW * 0.9) : (x, y) => [x, y];
   S.tutorial = S.level.n <= CFG.untangle.tutorialUntil && S.movesLeft === S.level.moves && !S.won && !S.lost;
+  const flat = gfxStyle === 'flat';
+  S.flat = flat;
   threeCanvas.style.display = in3D ? 'block' : 'none';
-  glCanvas.style.display = in3D ? 'none' : 'block';
+  glCanvas.style.display = in3D || flat ? 'none' : 'block';
   if (in3D) {
     S.gl = true;
     three.render3D(S, L, now);
+  } else if (flat) {
+    S.gl = false;
   } else {
     S.gl = useGL && glReady();
     if (S.gl) renderGL(S, L, now);
@@ -721,7 +725,7 @@ initShop({ deliver, onChange: refreshShop }, { dev: import.meta.env.DEV });
 if (import.meta.env.DEV && !query.has('demo')) {
   const bar = document.createElement('div');
   bar.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:10;display:flex;gap:4px;font:600 12px system-ui;';
-  const names = { tex: '1 Текстура', lit: '2 Шейдер', '3d': '3 3D' };
+  const names = { tex: '1 Текстура', lit: '2 Шейдер', '3d': '3 3D', flat: '4 Плоский' };
   const btns = {};
   const paint = () => {
     for (const [k, b] of Object.entries(btns)) {

@@ -1099,6 +1099,177 @@ function drawCaption(ctx, L, cap, now) {
   ctx.restore();
 }
 
+// ---------- Плоский стиль: как мультяшная векторная картинка ----------
+
+const flatOutline = (w) => Math.max(2, w * 0.17);
+
+function flatPath(ctx, pts) {
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+}
+
+// Верёвка: чёрный контур, цветное тело, светлые косые полоски скрутки
+export function drawFlatRope(ctx, pts, colorIdx, w, glow = 0) {
+  const wool = CFG.wool[colorIdx];
+  const o = flatOutline(w);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  if (glow > 0) {
+    ctx.globalAlpha = glow;
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = w + o * 2 + 10;
+    flatPath(ctx, pts);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+  ctx.strokeStyle = C.outline;
+  ctx.lineWidth = w + o * 2;
+  flatPath(ctx, pts);
+  ctx.stroke();
+  ctx.strokeStyle = wool.main;
+  ctx.lineWidth = w;
+  flatPath(ctx, pts);
+  ctx.stroke();
+  // косые полоски скрутки
+  ctx.strokeStyle = wool.light;
+  ctx.lineWidth = Math.max(2, w * 0.2);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  const step = w * 0.62;
+  let carry = step / 2;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [ax, ay] = pts[i];
+    const [bx, by] = pts[i + 1];
+    const len = Math.hypot(bx - ax, by - ay);
+    if (len < 0.01) continue;
+    const tx = (bx - ax) / len;
+    const ty = (by - ay) / len;
+    const nx = -ty;
+    const ny = tx;
+    for (let d = carry; d < len; d += step) {
+      const cx = ax + tx * d;
+      const cy = ay + ty * d;
+      const h = w * 0.3;
+      ctx.moveTo(cx + nx * h - tx * w * 0.16, cy + ny * h - ty * w * 0.16);
+      ctx.lineTo(cx - nx * h + tx * w * 0.16, cy - ny * h + ty * w * 0.16);
+    }
+    carry = (carry - len) % step;
+    if (carry < 0) carry += step;
+  }
+  ctx.stroke();
+}
+
+// Шайба-гвоздик: контур, цвет, блик, тёмное отверстие
+export function drawFlatPeg(ctx, x, y, R, colorIdx, w, lifted = 0) {
+  const wool = CFG.wool[colorIdx];
+  const o = flatOutline(w);
+  ctx.fillStyle = 'rgba(90, 60, 40, 0.18)';
+  ctx.beginPath();
+  ctx.ellipse(x + 2, y + R * 0.18 + 3 + lifted, R + o, (R + o) * 0.9, 0, 0, Math.PI * 2);
+  ctx.fill();
+  const yy = y - lifted;
+  ctx.fillStyle = C.outline;
+  ctx.beginPath();
+  ctx.arc(x, yy, R + o, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = wool.dark;
+  ctx.beginPath();
+  ctx.arc(x, yy, R, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = wool.main;
+  ctx.beginPath();
+  ctx.arc(x, yy - R * 0.12, R * 0.9, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.75)';
+  ctx.beginPath();
+  ctx.ellipse(x - R * 0.42, yy - R * 0.5, R * 0.26, R * 0.13, -0.6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = C.puckHole;
+  ctx.beginPath();
+  ctx.arc(x, yy - R * 0.08, R * 0.34, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawFlatScene(ctx, S, L, now) {
+  const { level } = S;
+  const f = CFG.boardFrame;
+  // доска и лунки
+  ctx.fillStyle = 'rgba(120, 80, 50, 0.16)';
+  rrect(ctx, L.bx - f + 3, L.by - f + 6, L.bw + 2 * f, L.bh + 2 * f, 22);
+  ctx.fill();
+  ctx.fillStyle = C.toonBoard;
+  rrect(ctx, L.bx - f, L.by - f, L.bw + 2 * f, L.bh + 2 * f, 22);
+  ctx.fill();
+  const R = L.cell * CFG.three.puckR;
+  ctx.fillStyle = C.toonHole;
+  for (let c = 0; c < level.cols; c++) {
+    for (let r = 0; r < level.rows; r++) {
+      const [x, y] = L.peg(c, r);
+      ctx.beginPath();
+      ctx.arc(x, y, R * 0.92, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  const dragId = S.drag ? S.drag.id : -1;
+  const ropes = [...level.ropes].filter((r) => !S.removed.has(r.id) && r.id !== dragId).sort((a, b) => a.z - b.z);
+  const shakeOff = (rope) => {
+    const sh = S.shakes.get(rope.id);
+    if (sh === undefined) return 0;
+    const t = (now - sh) / CFG.shakeMs;
+    if (t >= 1) {
+      S.shakes.delete(rope.id);
+      return 0;
+    }
+    return Math.sin(t * Math.PI * 6) * CFG.shakeAmp * (1 - t);
+  };
+  // сначала все шайбы, потом верёвки поверх (верёвка уходит в отверстие)
+  for (const rope of ropes) {
+    const off = shakeOff(rope);
+    for (const [x, y] of ropePegs(rope, L)) drawFlatPeg(ctx, x + off, y, R, rope.color, L.ropeW);
+  }
+  if (S.drag) {
+    const rope = level.ropes.find((r) => r.id === dragId);
+    const [x, y] = L.peg(...rope.pts[1 - S.drag.end]);
+    drawFlatPeg(ctx, x, y, R, rope.color, L.ropeW);
+  }
+  for (const rope of ropes) {
+    const off = shakeOff(rope);
+    let glow = 0;
+    const hl = S.highlights.get(rope.id);
+    if (hl !== undefined) {
+      const t = (now - hl) / CFG.highlightMs;
+      if (t < 1) glow = 0.5 + 0.5 * Math.sin(t * Math.PI * 4);
+      else S.highlights.delete(rope.id);
+    }
+    if (S.waiting && S.waiting.has(rope.id)) glow = Math.max(glow, 0.35 + 0.25 * Math.sin(now / 180));
+    const pts = ropePixels(rope, L).map(([x, y]) => [x + off, y]);
+    drawFlatRope(ctx, pts, rope.color, L.ropeW, glow);
+  }
+  // верёвка в руке: от закреплённого конца к пальцу, шайба приподнята
+  if (S.drag) {
+    const rope = level.ropes.find((r) => r.id === dragId);
+    const fixed = L.peg(...rope.pts[1 - S.drag.end]);
+    const hand = [S.drag.bx, S.drag.by - 10];
+    const dx = hand[0] - fixed[0];
+    const dy = hand[1] - fixed[1];
+    const len = Math.hypot(dx, dy) || 1;
+    const sag = (rope.sags?.[0] || 0) * len;
+    const pts = [];
+    for (let k = 0; k <= 20; k++) {
+      const t = k / 20;
+      const bow = Math.sin(t * Math.PI) * sag;
+      pts.push([fixed[0] + dx * t + (-dy / len) * bow, fixed[1] + dy * t + (dx / len) * bow]);
+    }
+    drawFlatRope(ctx, pts, rope.color, L.ropeW);
+    drawFlatPeg(ctx, S.drag.bx, S.drag.by, R * 1.08, rope.color, L.ropeW, 10);
+  }
+  for (const f of S.flyers) {
+    if (f.ps.length < 2) continue;
+    drawFlatRope(ctx, f.ps.map((p) => [p.x, p.y]), f.color, L.ropeW);
+  }
+}
+
 // ---------- Распутывание: узлы и подсказка ----------
 
 // Мигающие красные кольца на каждом пересечении — видно, где верёвки запутаны
@@ -1189,7 +1360,10 @@ export function draw(ctx, S, L, now) {
   const { level, bank } = S;
   // при WebGL фон, доску и верёвки рисует glrender.js под этим канвасом
   if (S.gl) ctx.clearRect(0, 0, L.W, L.H);
-  else ctx.drawImage(background(L.W, L.H), 0, 0, L.W, L.H);
+  else if (S.flat) {
+    ctx.fillStyle = C.toonBg;
+    ctx.fillRect(0, 0, L.W, L.H);
+  } else ctx.drawImage(background(L.W, L.H), 0, 0, L.W, L.H);
 
   // HUD: плашка уровня, подсказка ножниц, рестарт
   ctx.font = `800 17px ${FONT}`;
@@ -1292,7 +1466,8 @@ export function draw(ctx, S, L, now) {
     if (it && it.arrived) drawCoil(ctx, pos.x, pos.y, it.color, 13);
   });
 
-  if (!S.gl) {
+  if (S.flat) drawFlatScene(ctx, S, L, now);
+  else if (!S.gl) {
     // Доска из кэша
     const B = board(L, level);
     ctx.drawImage(B.c, B.x, B.y, B.w, B.h);
