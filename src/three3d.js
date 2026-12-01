@@ -324,7 +324,7 @@ function twistedRope(pts, r, colorIdx, closed = false) {
   core.receiveShadow = true;
   group.add(core);
   // контур вокруг всей верёвки
-  const ow = r * (T().strandOffset + T().strandRadius) + r * T().outline * 0.5;
+  const ow = r * (T().strandOffset + T().strandRadius) + r * T().outline;
   const outline = new THREE.Mesh(new THREE.TubeGeometry(axis, Math.max(16, pts.length * 2), ow, 12, closed), outlineMat());
   group.add(outline);
   return { group, mats };
@@ -418,50 +418,24 @@ function buildLevel(S, L) {
   const Rp = L.cell * T().puckR;
   const hP = ringTop(L);
   // верёвки натянуты на уровне верха колец — «ложатся» туда, а не на доску
-  // радиус для укладки — с учётом контура: оболочки соседних верёвок не залезают друг в друга
-  const rEff = (w / 2) * (1 + T().outline * 0.55);
-  const shapes = drape(paths, order.map((r) => r.id), cross, rEff, radii, hP + rEff - w / 2);
+  const shapes = drape(paths, order.map((r) => r.id), cross, w / 2, radii, hP);
   for (const rope of order) if (rope.twin !== undefined && rope.id < rope.twin) twistPair(rope, order.find((x) => x.id === rope.twin), shapes, L, w);
   for (const rope of order) {
     const nodes = shapes.get(rope.id);
     const pegs = ropePegs(rope, L);
     // у самого гвоздика верёвка уходит вниз, в отверстие шайбы
-    // у кольца: верёвка мягко опускается к краю отверстия и там заканчивается (внутрь не ныряет —
-    // иначе трубка складывается); отверстие внутри кольца видно, верёвка будто уходит в него
-    const Rp = L.cell * T().puckR;
-    const holeEdge = Rp * T().holeK;
-    const zOver = hP + rEff + w * 0.06; // над ободом кольца — с запасом на контуры
-    const zEnd = hP * 0.5 + w * 0.42; // у края отверстия — чуть ниже верха кольца
-    const far = Rp * 1.7;
+    const holeR = L.cell * T().puckR * T().holeK * 1.4;
     for (const n of nodes) {
       for (const p of pegs) {
         const d = Math.hypot(n[0] - p[0], n[1] - p[1]);
-        if (d >= far) continue;
-        if (d >= Rp) {
-          // подъём на обод кольца
-          const k = (1 + Math.cos((Math.PI * (d - Rp)) / (far - Rp))) / 2;
-          n[2] = Math.max(n[2], n[2] + (zOver - n[2]) * k);
-        } else {
-          // от обода — плавно вниз к краю отверстия
-          const k = (1 - Math.cos((Math.PI * Math.max(0, d - holeEdge)) / (Rp - holeEdge))) / 2; // 0 у отверстия, 1 на ободе
-          n[2] = zEnd + (zOver - zEnd) * k;
-        }
+        if (d < holeR) n[2] = Math.min(n[2], hP + w / 2 - (hP + w * 0.6) * (1 - d / holeR));
       }
     }
-    // обрезать то, что внутри отверстия
-    const inHole = (n) => pegs.some((p) => Math.hypot(n[0] - p[0], n[1] - p[1]) < holeEdge * 0.85);
-    let a0 = 0;
-    while (a0 < nodes.length - 2 && inHole(nodes[a0])) a0++;
-    let a1 = nodes.length - 1;
-    while (a1 > a0 + 1 && inHole(nodes[a1])) a1--;
-    nodes.splice(a1 + 1);
-    nodes.splice(0, a0);
     const group = new THREE.Group();
     const mats = [];
     const body = twistedRope(nodes.map(([x, y, z]) => new THREE.Vector3(x, -y, z)), w / 2, rope.color);
     group.add(body.group);
     mats.push(...body.mats);
-
     for (const p of pegs) mats.push(addPuck(group, p, rope.color, L, 0));
     scene.add(group);
     ropes.set(rope.id, { group, mats });
@@ -496,12 +470,9 @@ function addPuck(group, p, colorIdx, L, lift) {
   out.scale.set(1, 1, flat);
   out.position.copy(ring.position);
   group.add(out);
-  // тёмное отверстие — внутри кольца, на уровне его середины (обычная глубина, ничего не перекрывает)
-  const holeDisc = new THREE.Mesh(
-    new THREE.CircleGeometry(hole * 1.02, 32),
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(CFG.colors.puckHole) }),
-  );
-  holeDisc.position.set(p[0], -p[1], hP * 0.5 + lift);
+  // тёмное отверстие внутри кольца
+  const holeDisc = new THREE.Mesh(new THREE.CircleGeometry(hole * 1.02, 28), new THREE.MeshBasicMaterial({ color: new THREE.Color(CFG.colors.puckHole) }));
+  holeDisc.position.set(p[0], -p[1], 0.2 + lift);
   group.add(holeDisc);
   return pm;
 }
@@ -617,9 +588,6 @@ export function render3D(S, L, now) {
   }
   if (S.drag) {
     dragGroup = dragRope(S, L);
-    dragGroup.traverse((o) => {
-      if (o.isMesh) o.renderOrder = Math.max(o.renderOrder, 20);
-    });
     scene.add(dragGroup);
   }
   for (const rope of S.level.ropes) {
