@@ -1,7 +1,7 @@
 // Ввод, состояние, игровой цикл.
 import { CFG } from './config.js';
 import { buildCrossings } from './level.js';
-import { generateUntangle, tangleMap, applyMove, canMoveTo, crossingPoints } from './untangle.js';
+import { generateUntangle, tangleMap, applyMove, canMoveTo, crossingPoints, isGrabbable, blockersAbove } from './untangle.js';
 import { createBank, cloneBank, reserve, arriveSpool, arriveBuffer, advance, canPlace, bankDone } from './spools.js';
 import { loadInventory, saveInventory, spend } from './boosters.js';
 import { makeFlyer, stepFlyer } from './physics.js';
@@ -227,14 +227,53 @@ function tryGrab(x, y) {
     });
   }
   if (!best) return false;
-  S.drag = { id: best.id, end: best.end, bx, by };
+  // под другой верёвкой — не взять: сначала ту, что сверху
+  const rope = S.level.ropes.find((r) => r.id === best.id);
+  if (!isGrabbable(boardRopes(), rope)) {
+    const now = clock();
+    S.shakes.set(rope.id, now);
+    for (const b of blockersAbove(boardRopes(), rope)) S.highlights.set(b, now);
+    feedback(settings, 'blocked');
+    if (!S.toldBlocked) {
+      S.toldBlocked = true;
+      toast('Сначала сними верёвку, которая сверху');
+    }
+    return true;
+  }
+  S.drag = { id: best.id, end: best.end, bx, by, hx: bx, hy: by };
+  S.knotsPreview = null;
+  dragTo(x, y);
   feedback(settings, 'click');
   return true;
 }
 
 function dragTo(x, y) {
-  if (!S.drag) return;
-  [S.drag.bx, S.drag.by] = boardPoint(x, y);
+  const d = S.drag;
+  if (!d) return;
+  const in3D = gfxStyle === '3d' && three;
+  // кольцо в руке рисуется на своей высоте — берём точку на ней, чтобы оно было ровно под пальцем
+  [d.bx, d.by] = in3D ? three.screenToBoard(x, y, three.dragHeight(L)) : [x, y];
+  // лунку под пальцем ищем на уровне доски
+  [d.hx, d.hy] = in3D ? three.screenToBoard(x, y, 0) : [x, y];
+  updatePreview();
+}
+
+// Куда упадёт конец и какие узлы останутся, если отпустить здесь
+function updatePreview() {
+  const d = S.drag;
+  const rope = S.level.ropes.find((r) => r.id === d.id);
+  const q = holeAt(d.hx ?? d.bx, d.hy ?? d.by);
+  const same = q && q[0] === rope.pts[d.end][0] && q[1] === rope.pts[d.end][1];
+  d.q = same ? null : q;
+  d.valid = !!(d.q && canMoveTo(boardRopes(), rope, d.end, d.q, S.level.cols, S.level.rows));
+  if (d.valid) {
+    const from = rope.pts[d.end];
+    rope.pts[d.end] = d.q;
+    delete rope._path;
+    S.knotsPreview = crossingPoints(boardRopes());
+    rope.pts[d.end] = from;
+    delete rope._path;
+  } else S.knotsPreview = null;
 }
 
 // Отпустить конец: ход, если над подходящей свободной лункой
@@ -243,7 +282,7 @@ function drop(now = clock()) {
   if (!d) return false;
   S.drag = null;
   const rope = S.level.ropes.find((r) => r.id === d.id);
-  const q = holeAt(d.bx, d.by);
+  const q = holeAt(d.hx ?? d.bx, d.hy ?? d.by);
   if (!q || (q[0] === rope.pts[d.end][0] && q[1] === rope.pts[d.end][1])) {
     S.boardStamp++;
     return false;

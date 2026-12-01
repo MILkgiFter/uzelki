@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { generateUntangle, tangleMap, freeRopes, applyMove, canMoveTo, ropesTangled, ropesFoul, occupied, crossingPoints } from '../src/untangle.js';
+import { generateUntangle, tangleMap, freeRopes, applyMove, canMoveTo, ropesTangled, ropesFoul, occupied, crossingPoints, isGrabbable } from '../src/untangle.js';
 
 const clone = (level) => level.ropes.map((r) => ({ ...r, pts: r.pts.map((q) => q.slice()), sags: r.sags.slice() }));
 
@@ -41,7 +41,8 @@ describe('генератор распутывания', () => {
       for (const m of l.solution) {
         const r = left.find((x) => x.id === m.id);
         if (!r) continue; // уже улетела раньше
-        expect(canMoveTo(left, r, m.end, m.to, l.cols, l.rows) || occupied(left).has(m.to.join(','))).toBe(true);
+        expect(isGrabbable(left, r), 'верёвку можно взять, уровень ' + l.n).toBe(true);
+        expect(canMoveTo(left, r, m.end, m.to, l.cols, l.rows), 'ход допустим, уровень ' + l.n).toBe(true);
         applyMove(left, m, z++);
         const free = new Set(freeRopes(left));
         left = left.filter((x) => !free.has(x.id));

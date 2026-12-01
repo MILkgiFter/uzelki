@@ -124,6 +124,8 @@ export function boardToScreen(x, y, z = 0) {
 
 export const flyHeight = (L) => L.ropeW * T().flyLift;
 export const tapHeight = (L) => ringTop(L) + L.ropeW * 0.5;
+// Плоскость, на которой рисуется кольцо в руке — палец указывает точно на неё
+export const dragHeight = (L) => ringTop(L) / 2 + L.ropeW * T().dragLift;
 
 // ---------- Материалы ----------
 
@@ -208,12 +210,20 @@ function strandPaths(pts, r, closed = false) {
   const pitch = r * 2 * T().strandPitch; // длина одного оборота пряди
   const out = [[], [], []];
   const Z = new THREE.Vector3(0, 0, 1);
+  // «нормаль без перекрутов»: переносим предыдущую вдоль верёвки (и на вертикальных участках
+  // пряди не срываются и не проходят сквозь друг друга)
+  let nrm = null;
   for (let i = 0; i < P.length; i++) {
     const a = P[Math.max(0, i - 1)];
     const b = P[Math.min(P.length - 1, i + 1)];
     const t = new THREE.Vector3().subVectors(b, a).normalize();
-    let nrm = new THREE.Vector3().crossVectors(t, Z);
-    if (nrm.lengthSq() < 1e-6) nrm = new THREE.Vector3(1, 0, 0);
+    if (!nrm) {
+      nrm = new THREE.Vector3().crossVectors(t, Z);
+      if (nrm.lengthSq() < 1e-6) nrm = new THREE.Vector3(1, 0, 0);
+    } else {
+      nrm = nrm.clone().sub(t.clone().multiplyScalar(nrm.dot(t)));
+      if (nrm.lengthSq() < 1e-8) nrm = new THREE.Vector3().crossVectors(t, Z);
+    }
     nrm.normalize();
     const bin = new THREE.Vector3().crossVectors(nrm, t).normalize();
     const sArc = (i / (P.length - 1)) * len;
@@ -399,8 +409,7 @@ function buildLevel(S, L) {
   scene.add(ground);
 
   const ropes = new Map();
-  const dragId = S.drag ? S.drag.id : -1;
-  const order = [...S.level.ropes].filter((r) => !S.removed.has(r.id) && r.id !== dragId).sort((a, b) => a.z - b.z);
+  const order = [...S.level.ropes].filter((r) => !S.removed.has(r.id)).sort((a, b) => a.z - b.z);
   const paths = new Map(order.map((rope) => [rope.id, ropePixels(rope, L)]));
   // пара — жгут из двух верёвок: для укладки у неё двойной радиус
   const radii = new Map(order.filter((r) => r.twin !== undefined).map((r) => [r.id, w]));
@@ -484,21 +493,21 @@ function dragRope(S, L) {
   const hand = [d.bx, d.by];
   const lift = w * T().dragLift;
   const hP = ringTop(L);
+  // верёвка в руке идёт поверх всех: выше самой высокой лежащей верёвки
+  const over = hP + w * T().dragOver;
   const g = new THREE.Group();
-  const n = 24;
-  const pts = [];
+  // одна гладкая дуга (кубическая кривая): из отверстия вверх → над всеми → вниз в кольцо в руке
   const dx = hand[0] - fixed[0];
   const dy = hand[1] - fixed[1];
   const len = Math.hypot(dx, dy) || 1;
-  const sag = (rope.sags?.[0] || 0) * len;
-  for (let k = 0; k <= n; k++) {
-    const t = k / n;
-    const bow = Math.sin(t * Math.PI) * sag;
-    const x = fixed[0] + dx * t + (-dy / len) * bow;
-    const y = fixed[1] + dy * t + (dx / len) * bow;
-    const z = hP + w * 0.35 + (lift + w * 0.2) * t * t;
-    pts.push(new THREE.Vector3(x, -y, z));
-  }
+  const handZ = hP / 2 + lift;
+  const k = Math.min(len * 0.35, w * 3);
+  const P0 = new THREE.Vector3(fixed[0], -fixed[1], hP * 0.6);
+  const P1 = new THREE.Vector3(fixed[0] + (dx / len) * k * 0.3, -(fixed[1] + (dy / len) * k * 0.3), over);
+  const P2 = new THREE.Vector3(hand[0] - (dx / len) * k * 0.3, -(hand[1] - (dy / len) * k * 0.3), over);
+  const P3 = new THREE.Vector3(hand[0], -hand[1], handZ);
+  const curve = new THREE.CubicBezierCurve3(P0, P1, P2, P3);
+  const pts = curve.getPoints(40);
   g.add(twistedRope(pts, w / 2, rope.color).group);
   addPuck(g, fixed, rope.color, L, 0);
   addPuck(g, hand, rope.color, L, lift);
@@ -565,7 +574,7 @@ function twistPair(a, b, shapes, L, w) {
   }
 }
 
-const buildKey = (S, L) => [S.level.n, S.level.ropes.length, L.W, L.H, L.ropeW.toFixed(2), S.boardStamp || 0, S.drag ? 'd' + S.drag.id : ''].join(':');
+const buildKey = (S, L) => [S.level.n, S.level.ropes.length, L.W, L.H, L.ropeW.toFixed(2), S.boardStamp || 0].join(':');
 
 let dragGroup = null;
 
@@ -584,7 +593,8 @@ export function render3D(S, L, now) {
   for (const rope of S.level.ropes) {
     const r = built.ropes.get(rope.id);
     if (!r) continue;
-    r.group.visible = !S.removed.has(rope.id);
+    // взятую верёвку прячем — вместо неё рисуется та, что в руке (без пересборки сцены)
+    r.group.visible = !S.removed.has(rope.id) && !(S.drag && S.drag.id === rope.id);
     let off = 0;
     const sh = S.shakes.get(rope.id);
     if (sh !== undefined) {

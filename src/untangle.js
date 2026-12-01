@@ -68,6 +68,15 @@ export function tangleMap(ropes) {
   return m;
 }
 
+// Можно ли взять верёвку: сверху на ней не лежит ни одна другая (выше по z и пересекается)
+export function isGrabbable(ropes, rope) {
+  return blockersAbove(ropes, rope).length === 0;
+}
+
+export function blockersAbove(ropes, rope) {
+  return ropes.filter((o) => o.id !== rope.id && o.z > rope.z && ropesTangled(rope, o)).map((o) => o.id);
+}
+
 export function freeRopes(ropes) {
   const m = tangleMap(ropes);
   return ropes.filter((r) => m.get(r.id).size === 0).map((r) => r.id);
@@ -216,6 +225,59 @@ function scramble(rng, ropes, p) {
   return history;
 }
 
+// Решатель по настоящим правилам: берём только верхние верёвки, ставим так, чтобы
+// запутанных стало как можно меньше; распутанные снимаются. Возвращает ходы или null.
+export function greedySolve(ropes0, cols, rows, maxSteps = 40) {
+  let ropes = ropes0.map((r) => ({ ...r, pts: r.pts.map((q) => q.slice()), sags: (r.sags || []).slice() }));
+  let z = Math.max(0, ...ropes.map((r) => r.z)) + 1;
+  const moves = [];
+  const holes = [];
+  for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) holes.push([c, r]);
+  const tangledCount = (rs) => {
+    let n = 0;
+    for (const set of tangleMap(rs).values()) if (set.size) n++;
+    return n;
+  };
+  const dropFree = () => {
+    let changed = true;
+    while (changed) {
+      changed = false;
+      const free = new Set(freeRopes(ropes));
+      if (free.size) {
+        ropes = ropes.filter((r) => !free.has(r.id));
+        changed = true;
+      }
+    }
+  };
+  dropFree();
+  for (let step = 0; step < maxSteps && ropes.length; step++) {
+    let best = null;
+    for (const rope of ropes) {
+      if (!isGrabbable(ropes, rope)) continue;
+      for (const end of [0, 1]) {
+        const from = rope.pts[end];
+        const oldZ = rope.z;
+        for (const q of holes) {
+          if (!canMoveTo(ropes, rope, end, q, cols, rows)) continue;
+          rope.pts[end] = q;
+          rope.z = z;
+          touch(rope);
+          const score = tangledCount(ropes) * 100 + (tangleMap(ropes).get(rope.id).size === 0 ? -50 : 0);
+          rope.pts[end] = from;
+          rope.z = oldZ;
+          touch(rope);
+          if (!best || score < best.score) best = { score, id: rope.id, end, to: q.slice() };
+        }
+      }
+    }
+    if (!best) return null;
+    applyMove(ropes, best, z++);
+    moves.push({ id: best.id, end: best.end, to: best.to });
+    dropFree();
+  }
+  return ropes.length ? null : moves;
+}
+
 function paint(rng, ropes, p) {
   const palette = shuffle(rng, CFG.wool.map((_, i) => i)).slice(0, p.colors);
   const tasks = [];
@@ -233,13 +295,11 @@ export function generateUntangle(n) {
     if (!ropes) continue;
     const history = scramble(rng, ropes, p);
     if (freeRopes(ropes).length > 0 || history.length === 0) continue;
-    const queue = paint(rng, ropes, p);
-    // решение: те же ходы в обратном порядке
-    const solution = history
-      .slice()
-      .reverse()
-      .map((m) => ({ id: m.id, end: m.end, to: m.from }));
+    // решение по настоящим правилам (брать можно только верхние верёвки)
     for (const r of ropes) touch(r);
+    const solution = greedySolve(ropes, p.cols, p.rows);
+    if (!solution || solution.length === 0) continue;
+    const queue = paint(rng, ropes, p);
     return {
       n,
       mode: 'untangle',

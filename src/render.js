@@ -1275,8 +1275,10 @@ function drawFlatScene(ctx, S, L, now) {
 // Тонкие мигающие красные колечки на пересечениях — видно, где узел, и сам узел не закрыт
 function drawKnots(ctx, S, L, now) {
   const pulse = 0.5 + 0.5 * Math.sin(now / 240);
-  for (const k of S.knots) {
-    if (S.drag && (k.a === S.drag.id || k.b === S.drag.id)) continue;
+  // во время перетаскивания над подходящей лункой — узлы «как будет после хода»
+  const list = S.drag && S.knotsPreview ? S.knotsPreview : S.knots;
+  for (const k of list) {
+    if (S.drag && !S.knotsPreview && (k.a === S.drag.id || k.b === S.drag.id)) continue;
     const [px, py] = L.peg(k.x, k.y);
     const [x, y] = S.toScreen(px, py);
     const r = L.ropeW * (1.05 + 0.18 * pulse);
@@ -1293,6 +1295,25 @@ function drawKnots(ctx, S, L, now) {
     ctx.stroke();
     ctx.globalAlpha = 1;
   }
+}
+
+// Лунка под пальцем: зелёная — можно поставить, красная — нельзя
+function drawDropTarget(ctx, S, L, now) {
+  const [px, py] = L.peg(...S.drag.q);
+  const [x, y] = S.toScreen(px, py);
+  const r = L.cell * 0.44;
+  ctx.globalAlpha = 0.9;
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = S.drag.valid ? C.dropOk : C.danger;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
 }
 
 // Рука-подсказка: какой конец тянуть и куда (первый ход решения)
@@ -1512,6 +1533,7 @@ export function draw(ctx, S, L, now) {
     drawCoil(ctx, x, y, c.color, 13 * (1 - 0.25 * t));
   }
   drawParticles(ctx, S, now);
+  if (S.drag && S.drag.q) drawDropTarget(ctx, S, L, now);
   if (S.knots && !S.won) drawKnots(ctx, S, L, now);
   if (S.tutorial && !S.drag) drawTutorial(ctx, S, L, now);
 
