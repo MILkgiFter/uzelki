@@ -557,6 +557,15 @@ function onTap(x, y) {
     onShopTap(x, y);
     return;
   }
+  if (S.settingsOpen) {
+    const row = L.settingsPanel.rows.find((r) => inRect(x, y, r));
+    if (row) {
+      settings[row.key] = !settings[row.key];
+      saveSettings(localStorage, settings);
+      feedback(settings, 'click');
+    } else S.settingsOpen = false; // тап мимо окна закрывает его
+    return;
+  }
   if (S.won) {
     if (now - S.endAt < CFG.winDelayMs) return;
     const b = cardButtons(L, S.winKeys, winButtonsTop(L)).find((r) => inRect(x, y, r));
@@ -586,15 +595,8 @@ function onTap(x, y) {
     loadLevel(S.level.n);
     return;
   }
-  if (inCircle(x, y, L.soundBtn, 6)) {
-    settings.sound = !settings.sound;
-    saveSettings(localStorage, settings);
-    feedback(settings, 'click');
-    return;
-  }
-  if (inCircle(x, y, L.vibroBtn, 6)) {
-    settings.vibro = !settings.vibro;
-    saveSettings(localStorage, settings);
+  if (inCircle(x, y, L.gearBtn, 8)) {
+    S.settingsOpen = !S.settingsOpen;
     feedback(settings, 'click');
     return;
   }
@@ -760,8 +762,8 @@ requestAnimationFrame(frame);
 initAds({ onAdState, dev: import.meta.env.DEV });
 initShop({ deliver, onChange: refreshShop }, { dev: import.meta.env.DEV });
 
-// Переключатель стилей (только разработка) — сравнить варианты графики
-if (import.meta.env.DEV && !query.has('demo')) {
+// Переключатель стилей (только разработка, ?styles) — сравнить варианты графики
+if (import.meta.env.DEV && query.has('styles')) {
   const bar = document.createElement('div');
   bar.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:10;display:flex;gap:4px;font:600 12px system-ui;';
   const names = { tex: '1 Текстура', lit: '2 Шейдер', '3d': '3 3D', flat: '4 Плоский' };

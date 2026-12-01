@@ -30,10 +30,24 @@ export function computeLayout(W, H, level) {
   for (let i = 0; i < level.bufferCap; i++) {
     buffer.push({ x: W / 2 + (i - (level.bufferCap - 1) / 2) * CFG.bufferGap, y: bufY });
   }
-  const queueLabel = { x: slots[slots.length - 1].x + CFG.spoolGap / 2 + 10, y: spoolY };
-  const restart = { x: W - 34, y: CFG.hudH / 2 + 4, r: 19 };
-  const vibroBtn = { x: restart.x - 46, y: restart.y, r: 17 };
-  const soundBtn = { x: vibroBtn.x - 42, y: restart.y, r: 17 };
+  const U = CFG.ui;
+  const hudY = CFG.hudH / 2 + 4;
+  // верх: настройки и рестарт слева, уровень по центру, монеты справа
+  const gearBtn = { x: 14 + U.hudBtnR, y: hudY, r: U.hudBtnR };
+  const restart = { x: gearBtn.x + U.hudBtnR * 2 + 8, y: hudY, r: U.hudBtnR };
+  const coinsBtn = { x: W - 14 - U.coinsW, y: hudY - 17, w: U.coinsW, h: 34 };
+  // выпадающее окно настроек под шестерёнкой
+  const sp = { x: 14, y: hudY + U.hudBtnR + 12, w: U.settingsW, h: 112 };
+  sp.rows = [
+    { key: 'sound', x: sp.x + 10, y: sp.y + 10, w: sp.w - 20, h: 44 },
+    { key: 'vibro', x: sp.x + 10, y: sp.y + 58, w: sp.w - 20, h: 44 },
+  ];
+  // полка с катушками: слева ходы, справа очередь
+  const shelf = { x: 12, y: CFG.hudH + 4, w: W - 24, h: CFG.spoolAreaH - 8 };
+  const movesCard = { x: shelf.x + 8, y: shelf.y + 10, w: U.sideCardW, h: shelf.h - 20 };
+  const queueCard = { x: shelf.x + shelf.w - 8 - U.sideCardW, y: movesCard.y, w: U.sideCardW, h: movesCard.h };
+  const trayW = level.bufferCap * CFG.bufferGap + 12;
+  const tray = { x: W / 2 - trayW / 2, y: bufY - CFG.bufferSlotR - 7, w: trayW, h: CFG.bufferSlotR * 2 + 14 };
   const barY = Math.min(H - CFG.boosterBarH / 2 - 6, by + bh + frame + CFG.boosterBarH / 2 + 2);
   const boosters = ['undo', 'slot', 'scissors'].map((key, i) => ({
     key,
@@ -41,8 +55,9 @@ export function computeLayout(W, H, level) {
     y: barY - 8,
     r: CFG.boosterR,
   }));
-  const coinsBtn = { x: soundBtn.x - soundBtn.r - 8 - 84, y: restart.y - 16, w: 84, h: 32 };
-  return { W, H, cell, bx, by, bw, bh, ropeW, peg, slots, buffer, queueLabel, restart, soundBtn, vibroBtn, coinsBtn, boosters };
+  const dockW = Math.min(W - 24, CFG.boosterGap * 3 + 12);
+  const dock = { x: W / 2 - dockW / 2, y: barY - 8 - CFG.boosterR - 12, w: dockW, h: CFG.boosterR * 2 + 46 };
+  return { W, H, cell, bx, by, bw, bh, ropeW, peg, slots, buffer, restart, gearBtn, settingsPanel: sp, coinsBtn, boosters, shelf, movesCard, queueCard, tray, dock };
 }
 
 // Кривая верёвки в пикселях (та же, по которой считаются пересечения)
@@ -600,6 +615,7 @@ function badge(ctx, x, y, text, color) {
 const BOOSTER_LABEL = { undo: 'Отмена', slot: '+1 место', scissors: 'Ножницы' };
 
 function drawBoosters(ctx, S, L, now) {
+  if (!S.recording) panel(ctx, L.dock, C.dock, C.shelfRim, 26, false);
   for (const b of L.boosters) {
     const count = S.inv[b.key];
     const enabled = S.boosterEnabled(b.key);
@@ -615,10 +631,12 @@ function drawBoosters(ctx, S, L, now) {
     }
     roundButton(ctx, b.x, b.y, b.r, active, C.boosterColors[b.key]);
     icon(ctx, b.key, b.x, b.y + (active ? 2 : 0), 1.1, '#FFFFFF');
-    badge(ctx, b.x + b.r * 0.78, b.y - b.r * 0.78, String(count), count > 0 ? C.badge : C.badgeEmpty);
     ctx.globalAlpha = 1;
-    ctx.fillStyle = C.textSoft;
-    ctx.font = `600 12px ${FONT}`;
+    // пусто — зелёный «+»: тап откроет магазин
+    if (count > 0) badge(ctx, b.x + b.r * 0.78, b.y - b.r * 0.78, String(count), C.badge);
+    else badge(ctx, b.x + b.r * 0.78, b.y - b.r * 0.78, '+', C.toggleOn);
+    ctx.fillStyle = enabled || active ? C.text : C.textSoft;
+    ctx.font = `800 12px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(BOOSTER_LABEL[b.key], b.x, b.y + b.r + 15);
@@ -1377,6 +1395,183 @@ function drawTutorial(ctx, S, L, now) {
 
 // ---------- Кадр ----------
 
+// ---------- Интерфейс: верх, полка, ходы, очередь, буфер, настройки ----------
+
+function panel(ctx, r, fill, rim, radius, shadow = true) {
+  if (shadow) {
+    ctx.fillStyle = C.btnShadow;
+    ctx.globalAlpha = 0.35;
+    rrect(ctx, r.x, r.y + 3, r.w, r.h, radius);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+  ctx.fillStyle = fill;
+  rrect(ctx, r.x, r.y, r.w, r.h, radius);
+  ctx.fill();
+  if (rim) {
+    ctx.strokeStyle = rim;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+}
+
+function gearIcon(ctx, x, y, color = C.icon) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = color;
+  for (let i = 0; i < 8; i++) {
+    ctx.save();
+    ctx.rotate((i * Math.PI) / 4);
+    rrect(ctx, -2.6, -10.5, 5.2, 6, 1.5);
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.beginPath();
+  ctx.arc(0, 0, 7.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = C.btnTop;
+  ctx.beginPath();
+  ctx.arc(0, 0, 3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawShelf(ctx, L) {
+  panel(ctx, L.shelf, C.shelf, C.shelfRim, 22, false);
+}
+
+function drawHud(ctx, S, L) {
+  const { level } = S;
+  const y = L.restart.y;
+  // уровень по центру
+  ctx.font = `900 19px ${FONT}`;
+  const label = 'Уровень ' + level.n;
+  const lw = ctx.measureText(label).width + 34;
+  const ph = 36;
+  // центр между левыми кнопками и монетами, чтобы не наезжать
+  const leftEdge = L.restart.x + L.restart.r + 8;
+  const rightEdge = S.recording ? L.W - 14 : L.coinsBtn.x - 8;
+  const cx = Math.max(leftEdge + lw / 2, Math.min(rightEdge - lw / 2, L.W / 2));
+  ctx.fillStyle = C.btnShadow;
+  rrect(ctx, cx - lw / 2, y - ph / 2 + 3, lw, ph, ph / 2);
+  ctx.fill();
+  const pg = ctx.createLinearGradient(0, y - ph / 2, 0, y + ph / 2);
+  pg.addColorStop(0, C.pillTop);
+  pg.addColorStop(1, C.pillBottom);
+  ctx.fillStyle = pg;
+  rrect(ctx, cx - lw / 2, y - ph / 2, lw, ph, ph / 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, cx, y + 1);
+  // при записи ролика настройки и монеты в кадр не попадают
+  if (!S.recording) {
+    roundButton(ctx, L.gearBtn.x, L.gearBtn.y, L.gearBtn.r, S.settingsOpen);
+    gearIcon(ctx, L.gearBtn.x, L.gearBtn.y + (S.settingsOpen ? 2 : 0));
+    drawCoinsPill(ctx, S, L);
+  }
+  roundButton(ctx, L.restart.x, L.restart.y, L.restart.r, false);
+  icon(ctx, 'restart', L.restart.x, L.restart.y, 0.95);
+}
+
+function drawMovesCard(ctx, S, L, now) {
+  const r = L.movesCard;
+  const low = S.movesLeft <= CFG.ui.lowMoves;
+  const pulse = low ? 1 + 0.06 * Math.sin(now / 140) : 1;
+  ctx.save();
+  ctx.translate(r.x + r.w / 2, r.y + r.h / 2);
+  ctx.scale(pulse, pulse);
+  ctx.translate(-(r.x + r.w / 2), -(r.y + r.h / 2));
+  panel(ctx, r, low ? C.danger : '#FFFFFF', low ? 'rgba(255,255,255,0.7)' : C.btnRim, 16);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = low ? 'rgba(255,255,255,0.9)' : C.textSoft;
+  ctx.font = `800 11px ${FONT}`;
+  ctx.fillText('ХОДЫ', r.x + r.w / 2, r.y + 17);
+  ctx.fillStyle = low ? '#FFFFFF' : C.text;
+  ctx.font = `900 30px ${FONT}`;
+  ctx.fillText(String(S.movesLeft), r.x + r.w / 2, r.y + r.h / 2 + 9);
+  ctx.restore();
+}
+
+function miniSpool(ctx, x, y, colorIdx) {
+  const wool = CFG.wool[colorIdx];
+  ctx.fillStyle = cylinderGradient(ctx, x, 16, wool);
+  rrect(ctx, x - 8, y - 9, 16, 18, 3);
+  ctx.fill();
+  ctx.fillStyle = C.spoolWood;
+  ctx.strokeStyle = C.spoolWoodDark;
+  ctx.lineWidth = 1;
+  for (const fy of [y - 12, y + 8]) {
+    rrect(ctx, x - 11, fy, 22, 4.5, 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+}
+
+function drawQueueCard(ctx, bank, L) {
+  const r = L.queueCard;
+  const left = bank.queue.length - bank.qi;
+  panel(ctx, r, '#FFFFFF', C.btnRim, 16);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = C.textSoft;
+  ctx.font = `800 11px ${FONT}`;
+  ctx.fillText('ДАЛЬШЕ', r.x + r.w / 2, r.y + 17);
+  if (left > 0) {
+    // следующая катушка из очереди и сколько их всего
+    miniSpool(ctx, r.x + r.w / 2 - 8, r.y + r.h / 2 + 10, bank.queue[bank.qi]);
+    ctx.fillStyle = C.text;
+    ctx.font = `900 15px ${FONT}`;
+    ctx.textAlign = 'left';
+    ctx.fillText('×' + left, r.x + r.w / 2 + 5, r.y + r.h / 2 + 11);
+  } else {
+    ctx.fillStyle = C.dropOk;
+    ctx.font = `900 20px ${FONT}`;
+    ctx.fillText('✓', r.x + r.w / 2, r.y + r.h / 2 + 10);
+  }
+}
+
+function drawTray(ctx, L, danger) {
+  panel(ctx, L.tray, C.tray, danger ? C.danger : C.trayRim, L.tray.h / 2, false);
+}
+
+function toggle(ctx, x, y, on) {
+  const w = 44;
+  const h = 26;
+  ctx.fillStyle = on ? C.toggleOn : C.toggleOff;
+  rrect(ctx, x - w, y - h / 2, w, h, h / 2);
+  ctx.fill();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.beginPath();
+  ctx.arc(on ? x - h / 2 : x - w + h / 2, y, h / 2 - 3, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawSettings(ctx, S, L) {
+  const p = L.settingsPanel;
+  panel(ctx, p, C.card, C.btnRim, 18);
+  const names = { sound: 'Звук', vibro: 'Вибрация' };
+  for (const row of p.rows) {
+    const on = S.settings[row.key];
+    ctx.fillStyle = C.rowBg;
+    rrect(ctx, row.x, row.y, row.w, row.h, 12);
+    ctx.fill();
+    const iconKey = row.key === 'sound' ? (on ? 'sound' : 'mute') : on ? 'vibro' : 'novibro';
+    icon(ctx, iconKey, row.x + 22, row.y + row.h / 2, 0.85);
+    ctx.fillStyle = C.text;
+    ctx.font = `800 15px ${FONT}`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(names[row.key], row.x + 42, row.y + row.h / 2 + 1);
+    toggle(ctx, row.x + row.w - 10, row.y + row.h / 2, on);
+  }
+}
+
 export function draw(ctx, S, L, now) {
   const { level, bank } = S;
   // при WebGL фон, доску и верёвки рисует glrender.js под этим канвасом
@@ -1386,35 +1581,8 @@ export function draw(ctx, S, L, now) {
     ctx.fillRect(0, 0, L.W, L.H);
   } else ctx.drawImage(background(L.W, L.H), 0, 0, L.W, L.H);
 
-  // HUD: плашка уровня, подсказка ножниц, рестарт
-  ctx.font = `800 17px ${FONT}`;
-  let label = 'Уровень ' + level.n;
-  // длинный номер не должен наезжать на монеты
-  if (14 + ctx.measureText(label).width + 28 > L.coinsBtn.x - 8) label = 'Ур. ' + level.n;
-  const lw = ctx.measureText(label).width + 28;
-  ctx.fillStyle = C.btnShadow;
-  rrect(ctx, 14, CFG.hudH / 2 - 13, lw, 34, 17);
-  ctx.fill();
-  const pg = ctx.createLinearGradient(0, CFG.hudH / 2 - 16, 0, CFG.hudH / 2 + 18);
-  pg.addColorStop(0, C.pillTop);
-  pg.addColorStop(1, C.pillBottom);
-  ctx.fillStyle = pg;
-  rrect(ctx, 14, CFG.hudH / 2 - 16, lw, 34, 17);
-  ctx.fill();
-  ctx.fillStyle = '#FFF7EA';
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(label, 28, CFG.hudH / 2 + 1);
-  roundButton(ctx, L.restart.x, L.restart.y, L.restart.r, false);
-  icon(ctx, 'restart', L.restart.x, L.restart.y, 0.95);
-  if (!S.recording) drawCoinsPill(ctx, S, L);
-  if (!S.recording) {
-    // при записи ролика настройки игрока в кадр не попадают
-    roundButton(ctx, L.soundBtn.x, L.soundBtn.y, L.soundBtn.r, false);
-    icon(ctx, S.settings.sound ? 'sound' : 'mute', L.soundBtn.x, L.soundBtn.y, 0.85);
-    roundButton(ctx, L.vibroBtn.x, L.vibroBtn.y, L.vibroBtn.r, false);
-    icon(ctx, S.settings.vibro ? 'vibro' : 'novibro', L.vibroBtn.x, L.vibroBtn.y, 0.85);
-  }
+  drawShelf(ctx, L);
+  drawHud(ctx, S, L);
 
   // Катушки
   L.slots.forEach((pos, i) => {
@@ -1450,37 +1618,18 @@ export function draw(ctx, S, L, now) {
     for (let k = 0; k < cap; k++) {
       ctx.fillStyle = k < sp.filled ? CFG.wool[sp.color].main : C.dotEmpty;
       ctx.beginPath();
-      ctx.arc(pos.x + (k - (cap - 1) / 2) * 12, pos.y + dy + 47, 3.5, 0, Math.PI * 2);
+      ctx.arc(pos.x + (k - (cap - 1) / 2) * 12, pos.y + dy + 42, 3.5, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.globalAlpha = 1;
   });
-  // счётчик ходов слева от катушек
-  if (S.movesLeft !== undefined && !S.recording) {
-    const low = S.movesLeft <= 2;
-    ctx.font = `800 13px ${FONT}`;
-    const t1 = 'ХОДЫ';
-    ctx.fillStyle = C.textSoft;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    const mx = 46;
-    ctx.fillText(t1, mx, L.slots[0].y - 16);
-    ctx.font = `900 26px ${FONT}`;
-    ctx.fillStyle = low ? C.danger : C.text;
-    ctx.fillText(String(S.movesLeft), mx, L.slots[0].y + 10);
-  }
-  const left = bank.queue.length - bank.qi;
-  if (left > 0) {
-    ctx.fillStyle = C.textSoft;
-    ctx.font = `700 13px ${FONT}`;
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('ещё ' + left, L.queueLabel.x, L.queueLabel.y);
-  }
+  if (S.movesLeft !== undefined && !S.recording) drawMovesCard(ctx, S, L, now);
+  drawQueueCard(ctx, bank, L);
 
   // Буфер
   const flashing = S.bufferFlash !== undefined && now - S.bufferFlash < CFG.highlightMs;
   const flashOn = flashing && Math.sin(((now - S.bufferFlash) / CFG.highlightMs) * Math.PI * 4) > 0;
+  drawTray(ctx, L, flashOn);
   L.buffer.forEach((pos, i) => {
     drawWell(ctx, pos.x, pos.y, CFG.bufferSlotR, flashOn);
     const it = bank.buffer[i];
@@ -1538,6 +1687,7 @@ export function draw(ctx, S, L, now) {
   if (S.tutorial && !S.drag) drawTutorial(ctx, S, L, now);
 
   drawBoosters(ctx, S, L, now);
+  if (S.settingsOpen && !S.recording) drawSettings(ctx, S, L);
   if (S.cutMode) {
     ctx.font = `700 14px ${FONT}`;
     const t = 'Выбери верёвку, чтобы разрезать';

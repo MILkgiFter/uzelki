@@ -25,6 +25,14 @@ export const CFG = {
   boosterGap: 96,
   boosterR: 27,
   maxCell: 92,
+  // Интерфейс: верхняя панель, полка катушек, буфер, бустеры
+  ui: {
+    hudBtnR: 19,
+    coinsW: 92,
+    settingsW: 210,
+    sideCardW: 62,
+    lowMoves: 2, // ходов осталось столько или меньше — счётчик краснеет и пульсирует
+  },
 
   // Верёвки
   ropeWidthK: 0.28, // доля от размера клетки
@@ -275,6 +283,13 @@ export const CFG = {
     spoolWoodLight: '#FFD3A0',
     spoolWoodDark: '#A86B37',
     spoolCore: '#F4D2A8',
+    shelf: 'rgba(255, 255, 255, 0.5)',
+    shelfRim: 'rgba(255, 255, 255, 0.85)',
+    tray: 'rgba(160, 90, 60, 0.12)',
+    trayRim: 'rgba(160, 90, 60, 0.18)',
+    dock: 'rgba(255, 255, 255, 0.62)',
+    toggleOn: '#22C36A',
+    toggleOff: '#D9C4B8',
     well: '#FFF4EA',
     wellDeep: '#F2D6C2',
     wellRim: '#EDB9A0',
