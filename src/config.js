@@ -10,7 +10,9 @@ export const CFG = {
     // Пока файл не загрузился или его нет — играет синтез из SOUNDS.
     files: ['grab', 'drop', 'pop', 'wind', 'blocked', 'denied', 'spoolDone', 'coin', 'win', 'lose', 'click', 'undo', 'slot', 'snip'],
     gain: {}, // подстройка громкости отдельных записей, например { win: 0.8 }
-    pitchJitter: 0.04, // лёгкий разброс высоты, чтобы частые звуки не звучали «одинаково»
+    pitchJitter: 0.04,
+    // Фоновая музыка: MintoDog «Cozy Puzzle In-Game 2» (OpenGameArt, CC0), зациклена
+    music: { file: 'music.mp3', volume: 0.22, fadeMs: 900 }, // лёгкий разброс высоты, чтобы частые звуки не звучали «одинаково»
   },
 
   // Заставка: логотип студии, потом «Узелки» с полосой загрузки

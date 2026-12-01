@@ -5,7 +5,7 @@ import { generateUntangle, tangleMap, applyMove, canMoveTo, crossingPoints, isGr
 import { createBank, cloneBank, reserve, arriveSpool, arriveBuffer, advance, canPlace, bankDone } from './spools.js';
 import { loadInventory, saveInventory, spend } from './boosters.js';
 import { makeFlyer, stepFlyer } from './physics.js';
-import { loadSettings, saveSettings, feedback, unlockAudio, silence } from './sound.js';
+import { loadSettings, saveSettings, feedback, unlockAudio, silence, setMusic } from './sound.js';
 import { initGL, resizeGL, renderGL, glReady, setGLStyle } from './glrender.js';
 import { computeLayout, draw, hitRope, ropePixels, cardButtons, winButtonsTop, loseButtonsTop, shopLayout } from './render.js';
 import {
@@ -58,6 +58,7 @@ let onStyleChange = (st) => {
 if (gfxStyle === '3d') ensure3D();
 const inv = loadInventory(localStorage);
 const settings = loadSettings(localStorage);
+setMusic(settings.music);
 // Кошелёк игрока: монеты, бустеры, «без рекламы»
 const player = { coins: loadCoins(localStorage), inv, noAds: noAdsBought(localStorage) };
 const today = () => dayIndex(new Date());
@@ -564,6 +565,7 @@ function onTap(x, y) {
     if (row) {
       settings[row.key] = !settings[row.key];
       saveSettings(localStorage, settings);
+      if (row.key === 'music') setMusic(settings.music);
       feedback(settings, 'click');
     } else S.settingsOpen = false; // тап мимо окна закрывает его
     return;

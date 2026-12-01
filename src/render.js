@@ -37,11 +37,9 @@ export function computeLayout(W, H, level) {
   const restart = { x: gearBtn.x + U.hudBtnR * 2 + 8, y: hudY, r: U.hudBtnR };
   const coinsBtn = { x: W - 14 - U.coinsW, y: hudY - 17, w: U.coinsW, h: 34 };
   // выпадающее окно настроек под шестерёнкой
-  const sp = { x: 14, y: hudY + U.hudBtnR + 12, w: U.settingsW, h: 112 };
-  sp.rows = [
-    { key: 'sound', x: sp.x + 10, y: sp.y + 10, w: sp.w - 20, h: 44 },
-    { key: 'vibro', x: sp.x + 10, y: sp.y + 58, w: sp.w - 20, h: 44 },
-  ];
+  const keys = ['sound', 'music', 'vibro'];
+  const sp = { x: 14, y: hudY + U.hudBtnR + 12, w: U.settingsW, h: 16 + keys.length * 48 };
+  sp.rows = keys.map((key, i) => ({ key, x: sp.x + 10, y: sp.y + 10 + i * 48, w: sp.w - 20, h: 44 }));
   // полка с катушками: слева ходы, справа очередь
   const shelf = { x: 12, y: CFG.hudH + 4, w: W - 24, h: CFG.spoolAreaH - 8 };
   const movesCard = { x: shelf.x + 8, y: shelf.y + 10, w: U.sideCardW, h: shelf.h - 20 };
@@ -696,6 +694,27 @@ function icon(ctx, key, x, y, s = 1, color = C.icon) {
     ctx.lineTo(8, 4);
     ctx.stroke();
     if (key === 'novibro') {
+      ctx.strokeStyle = C.danger;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(-10, 10);
+      ctx.lineTo(10, -10);
+      ctx.stroke();
+    }
+  } else if (key === 'music' || key === 'nomusic') {
+    // нота
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(-1, 6);
+    ctx.lineTo(-1, -9);
+    ctx.lineTo(8, -11);
+    ctx.lineTo(8, 4);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(-4.5, 6.5, 4, 3.2, -0.4, 0, Math.PI * 2);
+    ctx.ellipse(4.5, 4.5, 4, 3.2, -0.4, 0, Math.PI * 2);
+    ctx.fill();
+    if (key === 'nomusic') {
       ctx.strokeStyle = C.danger;
       ctx.lineWidth = 2.4;
       ctx.beginPath();
@@ -1598,13 +1617,13 @@ function toggle(ctx, x, y, on) {
 function drawSettings(ctx, S, L) {
   const p = L.settingsPanel;
   toonRect(ctx, p.x, p.y, p.w, p.h, 18, TOON.cream, { depth: 5, gloss: false });
-  const names = { sound: 'Звук', vibro: 'Вибрация' };
+  const names = { sound: 'Звуки', music: 'Музыка', vibro: 'Вибрация' };
   for (const row of p.rows) {
     const on = S.settings[row.key];
     ctx.fillStyle = C.recess;
     rrect(ctx, row.x, row.y, row.w, row.h, 12);
     ctx.fill();
-    const iconKey = row.key === 'sound' ? (on ? 'sound' : 'mute') : on ? 'vibro' : 'novibro';
+    const iconKey = { sound: on ? 'sound' : 'mute', music: on ? 'music' : 'nomusic', vibro: on ? 'vibro' : 'novibro' }[row.key];
     icon(ctx, iconKey, row.x + 22, row.y + row.h / 2, 0.85, C.outline);
     ctx.fillStyle = C.inkText;
     ctx.font = `800 15px ${FONT}`;

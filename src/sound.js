@@ -4,12 +4,13 @@ import { CFG } from './config.js';
 // ---------- Настройки ----------
 
 export function loadSettings(storage) {
-  const s = { sound: true, vibro: true };
+  const s = { sound: true, music: true, vibro: true };
   try {
     const saved = JSON.parse(storage.getItem(CFG.settingsKey) || 'null');
     if (saved) {
       if (typeof saved.sound === 'boolean') s.sound = saved.sound;
       if (typeof saved.vibro === 'boolean') s.vibro = saved.vibro;
+      if (typeof saved.music === 'boolean') s.music = saved.music;
     }
   } catch {
     // битое сохранение — настройки по умолчанию
@@ -25,6 +26,7 @@ export function saveSettings(storage, s) {
 let silenced = false;
 export function silence(v) {
   silenced = v;
+  updateMusic();
 }
 
 // ---------- Вибрация ----------
@@ -80,7 +82,10 @@ function ctx() {
 export function unlockAudio() {
   const a = ctx();
   if (a && a.state === 'suspended') a.resume();
-  if (a) loadSamples();
+  if (a) {
+    loadSamples();
+    loadMusic();
+  }
 }
 
 // ---------- Записи ----------
@@ -109,6 +114,93 @@ function loadSamples() {
       .catch(() => {}); // не расшифровалось — останется синтез
   }
 }
+
+// ---------- Музыка ----------
+// Отдельно от звуков (мимо компрессора), по кругу без зазора, плавно входит и выходит.
+// Молчит, когда выключена в настройках, во время рекламы/записи ролика и когда приложение свёрнуто.
+
+const music = { buf: null, loading: false, src: null, gain: null, on: false, hidden: false, startedAt: 0, offset: 0, loopStart: 0, loopEnd: 0 };
+
+function loadMusic() {
+  const M = CFG.sound.music;
+  if (!M || music.loading || typeof fetch !== 'function') return;
+  music.loading = true;
+  const base = (import.meta.env && import.meta.env.BASE_URL) || './';
+  fetch(base + 'sounds/' + M.file)
+    .then((r) => (r.ok ? r.arrayBuffer() : null))
+    .then((data) => data && new Promise((ok, fail) => ac.decodeAudioData(data, ok, fail)))
+    .then((buf) => {
+      if (!buf) return;
+      // mp3 добавляет тишину в начале и в конце — петля только по звучащей части
+      const [a, b] = audibleRange(buf.getChannelData(0));
+      music.loopStart = a / buf.sampleRate;
+      music.loopEnd = b / buf.sampleRate;
+      music.offset = music.loopStart;
+      music.buf = buf;
+      updateMusic();
+    })
+    .catch(() => {});
+}
+
+// Границы звучащей части: первый и последний отсчёт громче порога
+export function audibleRange(data, threshold = 1e-3) {
+  let a = 0;
+  let b = data.length;
+  while (a < b && Math.abs(data[a]) < threshold) a++;
+  while (b > a && Math.abs(data[b - 1]) < threshold) b--;
+  return [a, b];
+}
+
+let musicSetting = true;
+export function setMusic(on) {
+  musicSetting = on;
+  updateMusic();
+}
+
+function updateMusic() {
+  if (!ac || !music.buf) return;
+  const want = musicSetting && !silenced && !music.hidden;
+  const M = CFG.sound.music;
+  const t = ac.currentTime;
+  const fade = M.fadeMs / 1000;
+  if (want && !music.on) {
+    music.on = true;
+    const src = ac.createBufferSource();
+    src.buffer = music.buf;
+    src.loop = true;
+    src.loopStart = music.loopStart;
+    src.loopEnd = music.loopEnd;
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(M.volume, t + fade);
+    src.connect(g).connect(ac.destination);
+    src.start(t, music.offset);
+    music.src = src;
+    music.gain = g;
+    music.startedAt = t - (music.offset - music.loopStart);
+  } else if (!want && music.on) {
+    music.on = false;
+    // запоминаем место, чтобы продолжить с него
+    const len = music.loopEnd - music.loopStart;
+    music.offset = music.loopStart + ((t - music.startedAt) % len);
+    const { src, gain } = music;
+    gain.gain.cancelScheduledValues(t);
+    gain.gain.setValueAtTime(Math.max(gain.gain.value, 0.0001), t);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + fade * 0.4);
+    src.stop(t + fade * 0.4 + 0.05);
+    music.src = null;
+    music.gain = null;
+  }
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    music.hidden = document.hidden;
+    updateMusic();
+  });
+}
+
+export const musicPlaying = () => music.on;
 
 // сколько записей готово к игре (для проверки)
 export const loadedSamples = () => samples.size;

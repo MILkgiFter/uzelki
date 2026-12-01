@@ -21,6 +21,10 @@
 | `slot.mp3` | +1 место | `maximize_003.ogg` | [interface-sounds](https://kenney.nl/assets/interface-sounds) |
 | `snip.mp3` | ножницы | `knifeSlice.ogg` | [rpg-audio](https://kenney.nl/assets/rpg-audio) |
 
+## Музыка — `public/sounds/music.mp3`
+
+«Cozy Puzzle In-Game 2» — MintoDog, https://opengameart.org/content/cozy-puzzle-in-game-2 , лицензия **CC0 1.0**. Скачан 2026-12-01 (ogg 3,9 МБ, 128 с, 90 BPM), пережат в mp3 64 кбит/с (1,0 МБ). Играет по кругу.
+
 ## Шрифты и графика
 
 Своё: всё нарисовано кодом (Canvas/Three.js/SVG), шрифт — системный.
