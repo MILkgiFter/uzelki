@@ -324,7 +324,7 @@ function twistedRope(pts, r, colorIdx, closed = false) {
   core.receiveShadow = true;
   group.add(core);
   // контур вокруг всей верёвки
-  const ow = r * (T().strandOffset + T().strandRadius) + r * T().outline;
+  const ow = r * (T().strandOffset + T().strandRadius) + r * T().outline * 0.5;
   const outline = new THREE.Mesh(new THREE.TubeGeometry(axis, Math.max(16, pts.length * 2), ow, 12, closed), outlineMat());
   group.add(outline);
   return { group, mats };
@@ -418,25 +418,25 @@ function buildLevel(S, L) {
   const Rp = L.cell * T().puckR;
   const hP = ringTop(L);
   // верёвки натянуты на уровне верха колец — «ложатся» туда, а не на доску
-  const shapes = drape(paths, order.map((r) => r.id), cross, w / 2, radii, hP);
+  // радиус для укладки — с учётом контура: оболочки соседних верёвок не залезают друг в друга
+  const rEff = (w / 2) * (1 + T().outline * 0.55);
+  const shapes = drape(paths, order.map((r) => r.id), cross, rEff, radii, hP + rEff - w / 2);
   for (const rope of order) if (rope.twin !== undefined && rope.id < rope.twin) twistPair(rope, order.find((x) => x.id === rope.twin), shapes, L, w);
   for (const rope of order) {
     const nodes = shapes.get(rope.id);
     const pegs = ropePegs(rope, L);
     // у самого гвоздика верёвка уходит вниз, в отверстие шайбы
-    // у кольца верёвка уходит в отверстие ПОЛОГО: изгиб не круче её толщины,
-    // иначе трубка складывается сама в себя («гармошка» у конца)
+    // у кольца верёвка НЕ ныряет (ныряние давало складки трубки): она плавно ложится поверх кольца
+    // с запасом на контур, а тёмное отверстие рисуется поверх её конца — будто уходит в дырку
     const Rp = L.cell * T().puckR;
-    const zRim = hP + w / 2;
-    const r = w / 2;
-    // максимальная глубина при мягком изгибе (радиус изгиба ≥ радиуса верёвки)
-    const drop = Math.min(w * T().endDrop, (2 * Rp * Rp) / (Math.PI * Math.PI * r) * 0.9);
+    const zOver = hP + rEff + w * 0.06;
     for (const n of nodes) {
       for (const p of pegs) {
         const d = Math.hypot(n[0] - p[0], n[1] - p[1]);
-        if (d >= Rp) continue;
-        const k = (1 + Math.cos((Math.PI * d) / Rp)) / 2; // 1 в центре, 0 на краю
-        n[2] = Math.min(n[2], zRim - drop * k);
+        const R = Rp * 1.6;
+        if (d >= R) continue;
+        const k = (1 + Math.cos((Math.PI * Math.max(0, d - Rp * 0.6)) / (R - Rp * 0.6))) / 2;
+        n[2] = Math.max(n[2], n[2] + (zOver - n[2]) * k);
       }
     }
     const group = new THREE.Group();
@@ -444,14 +444,7 @@ function buildLevel(S, L) {
     const body = twistedRope(nodes.map(([x, y, z]) => new THREE.Vector3(x, -y, z)), w / 2, rope.color);
     group.add(body.group);
     mats.push(...body.mats);
-    // скруглённые концы: открытый срез трубки не виден
-    for (const n of [nodes[0], nodes[nodes.length - 1]]) {
-      const capMat = strandMaterial(rope.color, 1, w);
-      mats.push(capMat);
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(w * 0.5, 16, 12), capMat);
-      cap.position.set(n[0], -n[1], n[2]);
-      group.add(cap);
-    }
+
     for (const p of pegs) mats.push(addPuck(group, p, rope.color, L, 0));
     scene.add(group);
     ropes.set(rope.id, { group, mats });
@@ -486,10 +479,22 @@ function addPuck(group, p, colorIdx, L, lift) {
   out.scale.set(1, 1, flat);
   out.position.copy(ring.position);
   group.add(out);
-  // тёмное отверстие внутри кольца
-  const holeDisc = new THREE.Mesh(new THREE.CircleGeometry(hole * 1.02, 28), new THREE.MeshBasicMaterial({ color: new THREE.Color(CFG.colors.puckHole) }));
-  holeDisc.position.set(p[0], -p[1], 0.2 + lift);
+  // тёмное отверстие рисуется ПОВЕРХ конца верёвки (без проверки глубины) — верёвка «уходит» в него
+  const holeDisc = new THREE.Mesh(
+    new THREE.CircleGeometry(hole * 1.02, 32),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(CFG.colors.puckHole), depthTest: false, depthWrite: false }),
+  );
+  holeDisc.renderOrder = 10;
+  holeDisc.position.set(p[0], -p[1], hP + w + lift);
   group.add(holeDisc);
+  // тонкий светлый край отверстия
+  const lip = new THREE.Mesh(
+    new THREE.RingGeometry(hole * 1.02, hole * 1.14, 32),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(CFG.wool[colorIdx].dark), depthTest: false, depthWrite: false }),
+  );
+  lip.renderOrder = 10;
+  lip.position.copy(holeDisc.position);
+  group.add(lip);
   return pm;
 }
 
@@ -604,6 +609,9 @@ export function render3D(S, L, now) {
   }
   if (S.drag) {
     dragGroup = dragRope(S, L);
+    dragGroup.traverse((o) => {
+      if (o.isMesh) o.renderOrder = Math.max(o.renderOrder, 20);
+    });
     scene.add(dragGroup);
   }
   for (const rope of S.level.ropes) {
