@@ -19,8 +19,12 @@ let H = 0;
 let fitKey = '';
 const raycaster = new THREE.Raycaster();
 
-export function init3D(canvas, { preserve = false } = {}) {
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: preserve });
+// iconMode (только для icon.html): без доски и фона — верёвки и кольца на прозрачном, тень мягкая
+let iconMode = false;
+
+export function init3D(canvas, { preserve = false, icon = false } = {}) {
+  iconMode = icon;
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: preserve, alpha: icon });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -387,7 +391,7 @@ function buildLevel(S, L) {
   clearScene();
   fitCamera(L);
   const w = L.ropeW;
-  scene.background = new THREE.Color(CFG.colors.toonBg);
+  scene.background = iconMode ? null : new THREE.Color(CFG.colors.toonBg);
   // толстая доска: верх с лунками, бока кремовые
   const f = CFG.boardFrame;
   const fx = L.bx - f;
@@ -397,10 +401,11 @@ function buildLevel(S, L) {
   const thick = L.cell * T().boardThick;
   const side = toonMaterial(CFG.colors.toonBoardSide);
   const top = new THREE.MeshToonMaterial({ map: canvasTexture(boardTopCanvas(L, S.level, fx, fy, fw, fh)), gradientMap: toonGradient() });
-  const boardMesh = new THREE.Mesh(new THREE.BoxGeometry(fw, fh, thick), [side, side, side, side, top, side]);
+  const shadowOnly = iconMode ? new THREE.ShadowMaterial({ opacity: 0.28 }) : null;
+  const boardMesh = new THREE.Mesh(new THREE.BoxGeometry(fw, fh, thick), shadowOnly || [side, side, side, side, top, side]);
   boardMesh.position.set(fx + fw / 2, -(fy + fh / 2), -thick / 2);
   boardMesh.receiveShadow = true;
-  boardMesh.castShadow = true;
+  boardMesh.castShadow = !iconMode;
   scene.add(boardMesh);
   // земля под доской — ловит тень от доски
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(fw * 3, fh * 3), new THREE.ShadowMaterial({ opacity: 0.18 }));
