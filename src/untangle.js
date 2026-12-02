@@ -466,7 +466,8 @@ function paint(rng, ropes, p) {
   return shuffle(rng, [...tasks]);
 }
 
-export function generateUntangle(n) {
+// seed — своя раскладка для того же номера (ежедневное испытание); без него уровень n всегда одинаковый
+export function generateUntangle(n, seed = 0) {
   // слишком много ограничений сразу — по очереди убираем бомбы, замки, камни
   const p = untangleParams(n);
   for (const relax of [null, 'fuses', 'locks', 'stones', 'board']) {
@@ -475,14 +476,14 @@ export function generateUntangle(n) {
       p.cols++;
       p.rows++;
     } else if (relax) p[relax] = 0;
-    const l = tryGenerate(n, p, relax ? 12 : 30);
+    const l = tryGenerate(n, p, relax ? 12 : 30, seed);
     if (l) return l;
   }
   throw new Error('Не удалось сгенерировать уровень ' + n);
 }
 
-function tryGenerate(n, p, attempts = 30) {
-  const rng = makeRng(n * 104729 + 7);
+function tryGenerate(n, p, attempts = 30, seed = 0) {
+  const rng = makeRng(n * 104729 + 7 + seed * 7919);
   for (let attempt = 0; attempt < attempts; attempt++) {
     p.voidKeys = new Set(p.voids.map(key));
     const stones = p.stones ? pickStones(rng, p) : [];

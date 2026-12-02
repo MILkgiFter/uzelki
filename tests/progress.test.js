@@ -1,0 +1,55 @@
+import { describe, it, expect } from 'vitest';
+import { starsFor, saveStars, loadStars, totalStars, bumpMaxLevel, loadMaxLevel, dailyState, completeDaily, dailyReward, dailyLevel, chapterOf } from '../src/progress.js';
+import { generateUntangle } from '../src/untangle.js';
+
+const mem = () => {
+  const m = new Map();
+  return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)) };
+};
+
+describe('звёзды', () => {
+  it('3 за решение, 2 чуть дольше, 1 иначе или с рекламой', () => {
+    expect(starsFor(5, 5)).toBe(3);
+    expect(starsFor(7, 5)).toBe(2);
+    expect(starsFor(9, 5)).toBe(1);
+    expect(starsFor(5, 5, true)).toBe(1);
+  });
+  it('хранится лучший результат', () => {
+    const st = mem();
+    saveStars(st, 4, 2);
+    saveStars(st, 4, 1);
+    expect(loadStars(st)[4]).toBe(2);
+    saveStars(st, 4, 3);
+    saveStars(st, 5, 1);
+    expect(totalStars(loadStars(st))).toBe(4);
+  });
+  it('дальний уровень не уменьшается при переигровке', () => {
+    const st = mem();
+    bumpMaxLevel(st, 12);
+    bumpMaxLevel(st, 3);
+    expect(loadMaxLevel(st)).toBe(12);
+    expect(chapterOf(20)).toBe(0);
+    expect(chapterOf(21)).toBe(1);
+  });
+});
+
+describe('испытание дня', () => {
+  it('серия растёт по дням подряд и сбрасывается после пропуска', () => {
+    const st = mem();
+    expect(completeDaily(st, 100)).toEqual({ streak: 1, reward: dailyReward(1) });
+    expect(completeDaily(st, 100).reward).toBe(0); // второй раз за день — без награды
+    expect(completeDaily(st, 101).streak).toBe(2);
+    expect(dailyState(st, 101).done).toBe(true);
+    expect(dailyState(st, 103).streak).toBe(0); // пропустил день
+    expect(completeDaily(st, 103).streak).toBe(1);
+    expect(dailyReward(3)).toBeGreaterThan(dailyReward(1));
+  });
+  it('каждый день своя раскладка, уровень проходим', () => {
+    const a = dailyLevel(500, 7);
+    const b = dailyLevel(501, 7);
+    const la = generateUntangle(a.n, a.seed);
+    const lb = generateUntangle(b.n, b.seed);
+    expect(la.solution.length).toBeGreaterThan(0);
+    expect(JSON.stringify(la.ropes.map((r) => r.pts))).not.toBe(JSON.stringify(lb.ropes.map((r) => r.pts)));
+  });
+});

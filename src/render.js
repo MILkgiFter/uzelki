@@ -1,6 +1,8 @@
 // Рисование и геометрия экрана.
 import { CFG } from './config.js';
 import { makeRng, ropePath } from './level.js';
+import { chapterOf, chapterTitle, totalStars } from './progress.js';
+import { specialOf } from './untangle.js';
 
 const C = CFG.colors;
 const FONT = 'ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif';
@@ -55,7 +57,9 @@ export function computeLayout(W, H, level) {
   }));
   const dockW = Math.min(W - 24, CFG.boosterGap * 3 + 12);
   const dock = { x: W / 2 - dockW / 2, y: barY - 8 - CFG.boosterR - 12, w: dockW, h: CFG.boosterR * 2 + 46 };
-  return { W, H, cell, bx, by, bw, bh, ropeW, peg, slots, buffer, restart, gearBtn, settingsPanel: sp, coinsBtn, boosters, shelf, movesCard, queueCard, tray, dock };
+  // вся середина шапки (плашка уровня) — открывает карту уровней
+  const levelPill = { x: restart.x + restart.r + 6, y: hudY - 22, w: coinsBtn.x - 6 - (restart.x + restart.r + 6), h: 44 };
+  return { W, H, cell, bx, by, bw, bh, ropeW, peg, slots, buffer, restart, gearBtn, settingsPanel: sp, coinsBtn, boosters, shelf, movesCard, queueCard, tray, dock, levelPill };
 }
 
 // Кривая верёвки в пикселях (та же, по которой считаются пересечения)
@@ -925,14 +929,19 @@ function drawWin(ctx, S, L, now) {
   const dy = card(ctx, L, a, top, 196 + buttons.length * 58 + 8);
   ctx.save();
   ctx.translate(0, dy);
-  CFG.wool.slice(0, 3).forEach((w, i) => drawCoil(ctx, L.W / 2 + (i - 1) * 34, top + 42 + (i === 1 ? -6 : 0), [0, 2, 1][i], 14));
+  // звёзды выскакивают по очереди
+  for (let i = 0; i < 3; i++) {
+    const t = Math.max(0, Math.min(1, (now - S.endAt - 250 - i * 220) / 300));
+    const sc = t ? 0.4 + 0.6 * easeBack(t) : 0;
+    if (sc > 0) star(ctx, L.W / 2 + (i - 1) * 46, top + 44 + (i === 1 ? -10 : 0), (i === 1 ? 24 : 20) * sc, i < (S.winStars || 0));
+  }
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = `900 34px ${FONT}`;
   inkText(ctx, 'Распутано!', L.W / 2, top + 96, TOON.orange.main, 6);
   ctx.fillStyle = C.textSoft;
   ctx.font = `700 15px ${FONT}`;
-  ctx.fillText('Уровень ' + S.level.n + ' пройден', L.W / 2, top + 128);
+  ctx.fillText(S.mode === 'daily' ? 'Испытание дня пройдено' : 'Уровень ' + S.level.n + ' пройден', L.W / 2, top + 128);
   // награда
   ctx.font = `900 24px ${FONT}`;
   const txt = '+' + S.winCoins;
@@ -1516,17 +1525,19 @@ function drawHud(ctx, S, L) {
   const { level } = S;
   const y = L.restart.y;
   // уровень по центру
-  ctx.font = `900 19px ${FONT}`;
-  const label = 'Уровень ' + level.n;
-  const lw = ctx.measureText(label).width + 34;
+  const label = S.mode === 'daily' ? 'Испытание дня' : 'Уровень ' + level.n;
   const ph = 36;
-  // центр между левыми кнопками и монетами, чтобы не наезжать
+  // центр между левыми кнопками и монетами, чтобы не наезжать; длинная надпись — шрифт мельче
   const leftEdge = L.restart.x + L.restart.r + 8;
   const rightEdge = S.recording ? L.W - 14 : L.coinsBtn.x - 8;
+  let fs = 19;
+  ctx.font = `900 ${fs}px ${FONT}`;
+  while (fs > 12 && ctx.measureText(label).width + 34 > rightEdge - leftEdge) ctx.font = `900 ${--fs}px ${FONT}`;
+  const lw = ctx.measureText(label).width + 34;
   const cx = Math.max(leftEdge + lw / 2, Math.min(rightEdge - lw / 2, L.W / 2));
   const sp = S.level.special;
-  toonRect(ctx, cx - lw / 2, y - ph / 2 - 2, lw, ph, ph / 2, sp === 'hard' ? TOON.red : sp === 'big' ? TOON.purple : TOON.orange);
-  ctx.font = `900 19px ${FONT}`;
+  toonRect(ctx, cx - lw / 2, y - ph / 2 - 2, lw, ph, ph / 2, S.mode === 'daily' ? TOON.green : sp === 'hard' ? TOON.red : sp === 'big' ? TOON.purple : TOON.orange);
+  ctx.font = `900 ${fs}px ${FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   inkText(ctx, label, cx, y - 1, '#FFFFFF', 4.5);
@@ -1864,6 +1875,143 @@ function drawIntro(ctx, S, L, now) {
   ctx.globalAlpha = 1;
 }
 
+// ---------- Звезда ----------
+
+function starPath(ctx, x, y, r) {
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    const rr = i % 2 ? r * 0.48 : r;
+    ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+  }
+  ctx.closePath();
+}
+
+function star(ctx, x, y, r, on) {
+  const col = on ? TOON.coin : { main: '#E6D8C2', shade: '#D9C8AE', dark: '#BFAA8C' };
+  toon(ctx, (dx, dy) => starPath(ctx, x + dx, y + dy, r), r * 2, col, { depth: 0, ink: Math.max(1.8, r * 0.14), gloss: null });
+}
+
+// ---------- Карта уровней ----------
+
+// Раскладка карты (общая для рисования и нажатий). info = { max, stars, daily, current }
+export function mapLayout(L, info, scroll) {
+  const P = CFG.progress;
+  const headH = 64;
+  const pad = 16;
+  const cols = 5;
+  const cell = Math.min(76, (L.W - pad * 2) / cols);
+  const r = Math.min(26, cell * 0.36);
+  const gridW = cell * cols;
+  const gx = (L.W - gridW) / 2;
+  let y = headH + 12 - scroll;
+  const daily = { x: pad, y, w: L.W - pad * 2, h: 96 };
+  const dailyBtn = { x: daily.x + daily.w - 128, y: daily.y + 26, w: 114, h: 44 };
+  y += daily.h + 22;
+  const chapters = [];
+  const nodes = [];
+  const lastCh = chapterOf(info.max) + 1;
+  for (let c = 0; c <= lastCh; c++) {
+    chapters.push({ i: c, y: y + 14 });
+    y += 40;
+    for (let k = 0; k < P.chapterSize; k++) {
+      const n = c * P.chapterSize + k + 1;
+      const row = Math.floor(k / cols);
+      const col = k % cols;
+      nodes.push({ n, x: gx + cell * (col + 0.5), y: y + row * (cell + 14) + cell / 2, r, special: specialOf(n) });
+    }
+    y += Math.ceil(P.chapterSize / cols) * (cell + 14) + 10;
+  }
+  const contentH = y + scroll;
+  return { headH, daily, dailyBtn, chapters, nodes, close: { x: L.W - 34, y: headH / 2 + 2, r: 18 }, maxScroll: Math.max(0, contentH - L.H + 30) };
+}
+
+function drawMap(ctx, S, L, now) {
+  const info = S.mapView;
+  const ml = mapLayout(L, info, info.scroll);
+  ctx.fillStyle = C.toonBg;
+  ctx.fillRect(0, 0, L.W, L.H);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, ml.headH, L.W, L.H - ml.headH);
+  ctx.clip();
+  // испытание дня
+  const d = ml.daily;
+  toonRect(ctx, d.x, d.y, d.w, d.h, 20, TOON.cream, { depth: 5, gloss: false });
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.font = `900 20px ${FONT}`;
+  inkText(ctx, 'Испытание дня', d.x + 18, d.y + 30, TOON.green.main, 4.5);
+  ctx.font = `800 13px ${FONT}`;
+  ctx.fillStyle = C.textSoft;
+  const st = info.daily;
+  const tw = ml.dailyBtn.x - d.x - 26;
+  ctx.fillText(fitText(ctx, st.streak > 0 ? 'Серия: ' + st.streak + ' ' + dayWord(st.streak) + ' подряд' : 'Награда растёт с серией', tw), d.x + 18, d.y + 58);
+  ctx.fillText(fitText(ctx, 'Новый узел каждый день', tw), d.x + 18, d.y + 78);
+  if (st.done) {
+    ctx.font = `900 16px ${FONT}`;
+    ctx.textAlign = 'center';
+    inkText(ctx, 'Пройдено ✓', ml.dailyBtn.x + ml.dailyBtn.w / 2, ml.dailyBtn.y + ml.dailyBtn.h / 2, TOON.green.main, 4);
+  } else pillButton(ctx, ml.dailyBtn, 'Играть', { primary: true });
+  // главы и уровни
+  for (const ch of ml.chapters) {
+    ctx.textAlign = 'left';
+    ctx.font = `900 17px ${FONT}`;
+    inkText(ctx, chapterTitle(ch.i), 18, ch.y, TOON.orange.main, 4);
+  }
+  for (const nd of ml.nodes) {
+    if (nd.y < ml.headH - 40 || nd.y > L.H + 40) continue;
+    const open = nd.n <= info.max;
+    const cur = nd.n === info.max;
+    const col = !open ? { main: '#E3D6C2', shade: '#D6C6AE', dark: '#BBA88C' } : cur ? TOON.orange : nd.special === 'hard' ? TOON.red : nd.special === 'big' ? TOON.purple : TOON.cream;
+    toonCircle(ctx, nd.x, nd.y, nd.r, col, open ? { depth: 4 } : { depth: 0, gloss: false });
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `900 ${nd.n >= 100 ? 15 : 18}px ${FONT}`;
+    if (!open) {
+      ctx.fillStyle = '#B5A388';
+      ctx.fillText(String(nd.n), nd.x, nd.y + 1);
+    } else if (cur || nd.special) inkText(ctx, String(nd.n), nd.x, nd.y, '#FFFFFF', 4);
+    else {
+      ctx.fillStyle = C.inkText;
+      ctx.fillText(String(nd.n), nd.x, nd.y + 1);
+    }
+    const got = info.stars[nd.n] || 0;
+    if (open && !cur) for (let i = 0; i < 3; i++) star(ctx, nd.x + (i - 1) * 13, nd.y + nd.r + 10, 6, i < got);
+  }
+  ctx.restore();
+  // шапка
+  ctx.fillStyle = C.toonBg;
+  ctx.fillRect(0, 0, L.W, ml.headH);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `900 26px ${FONT}`;
+  inkText(ctx, 'Уровни', L.W / 2, ml.headH / 2 + 2, TOON.orange.main, 5);
+  star(ctx, 30, ml.headH / 2 + 2, 13, true);
+  ctx.textAlign = 'left';
+  ctx.font = `900 16px ${FONT}`;
+  ctx.fillStyle = C.inkText;
+  ctx.fillText(String(totalStars(info.stars)), 48, ml.headH / 2 + 3);
+  roundButton(ctx, ml.close.x, ml.close.y, ml.close.r, false);
+  ctx.strokeStyle = C.outline;
+  ctx.lineWidth = 2.6;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(ml.close.x - 5, ml.close.y - 5);
+  ctx.lineTo(ml.close.x + 5, ml.close.y + 5);
+  ctx.moveTo(ml.close.x + 5, ml.close.y - 5);
+  ctx.lineTo(ml.close.x - 5, ml.close.y + 5);
+  ctx.stroke();
+}
+
+function dayWord(n) {
+  const m10 = n % 10;
+  const m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return 'день';
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return 'дня';
+  return 'дней';
+}
+
 export function draw(ctx, S, L, now) {
   const { level, bank } = S;
   // при WebGL фон, доску и верёвки рисует glrender.js под этим канвасом
@@ -1999,6 +2147,7 @@ export function draw(ctx, S, L, now) {
   if (S.won) drawWin(ctx, S, L, now);
   if (S.lost) drawLose(ctx, S, L, now);
   if (S.toast) drawToast(ctx, S, L, now);
+  if (S.mapView) drawMap(ctx, S, L, now);
   if (S.shop.open) drawShop(ctx, S, L, now);
   if (S.adShowing) drawAdOverlay(ctx, S, L);
 }

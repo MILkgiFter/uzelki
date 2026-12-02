@@ -202,6 +202,21 @@ export const CFG = {
     tutorialUntil: 2, // на этих уровнях показываем руку-подсказку
   },
 
+  // Прогресс: звёзды, главы, ежедневное испытание
+  progress: {
+    starsKey: 'uzelki.stars',
+    maxKey: 'uzelki.maxLevel',
+    dailyKey: 'uzelki.daily',
+    twoStarExtra: 2, // 2 звезды — если ходов ушло не больше, чем в решении + столько
+    chapterSize: 20,
+    chapterNames: ['Первые узлы', 'Камни и замки', 'Бомбы и фигуры', 'Цветные лунки', 'Большие узлы', 'Мастер узлов'],
+    dailyBase: 100, // награда за испытание дня
+    dailyPerDay: 20, // + за каждый день серии
+    dailyMaxBonusDays: 6,
+    dailyMinN: 20, // сложность испытания: уровень игрока + 3, но в этих пределах
+    dailyMaxN: 60,
+  },
+
   // Особые уровни
   special: {
     hardFrom: 10, // каждый 10-й — «Сложный»: ходов ровно сколько в решении, награда ×hardReward

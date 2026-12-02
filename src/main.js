@@ -15,6 +15,8 @@ import {
 import { initAds, adsAvailable, adProvider, showRewarded, betweenLevels } from './ads.js';
 import { initShop, shopAvailable, shopItems, buy, restore } from './shop.js';
 import { runSplash } from './splash.js';
+import { starsFor, saveStars, loadStars, bumpMaxLevel, loadMaxLevel, dailyState, completeDaily, dailyReward, dailyLevel } from './progress.js';
+import { mapLayout } from './render.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -69,6 +71,48 @@ let manualClock = null;
 let view = null;
 const clock = () => (manualClock ?? performance.now());
 
+// ---------- Карта уровней ----------
+// map = { scroll, down: { y, scroll, moved } } — открыта поверх игры
+let map = null;
+const todayIndex = () => dayIndex(new Date());
+function mapInfo() {
+  return { max: loadMaxLevel(localStorage), stars: loadStars(localStorage), daily: dailyState(localStorage, todayIndex()), current: S.mode === 'level' ? S.level.n : null };
+}
+function openMap() {
+  const info = mapInfo();
+  map = { scroll: 0, down: null };
+  // сразу прокрутить к текущей главе
+  const ml = mapLayout(L, info, 0);
+  const node = ml.nodes.find((q) => q.n === info.max);
+  if (node) map.scroll = Math.max(0, Math.min(ml.maxScroll, node.y - L.H * 0.5));
+  feedback(settings, 'click');
+}
+function mapTap(x, y) {
+  const info = mapInfo();
+  const ml = mapLayout(L, info, map.scroll);
+  if (Math.hypot(x - ml.close.x, y - ml.close.y) <= ml.close.r + 8) {
+    map = null;
+    feedback(settings, 'click');
+    return;
+  }
+  if (inRect(x, y, ml.dailyBtn) && !info.daily.done) {
+    const d = dailyLevel(todayIndex(), info.max);
+    map = null;
+    feedback(settings, 'click');
+    loadLevel(d.n, { daily: { day: todayIndex(), seed: d.seed } });
+    return;
+  }
+  for (const nd of ml.nodes) {
+    if (nd.n > info.max) continue;
+    if (Math.hypot(x - nd.x, y - nd.y) <= nd.r + 6) {
+      map = null;
+      feedback(settings, 'click');
+      loadLevel(nd.n);
+      return;
+    }
+  }
+}
+
 // 1 верёвку, 2 верёвки, 5 верёвок
 function plural(n, one, few, many) {
   const m10 = n % 10;
@@ -102,8 +146,9 @@ function closeIntro() {
   feedback(settings, 'click');
 }
 
-function loadLevel(n) {
-  const level = generateUntangle(n);
+// opts.daily = { day, seed } — испытание дня (своя раскладка, своя награда, после — карта)
+function loadLevel(n, opts = {}) {
+  const level = generateUntangle(n, opts.daily ? opts.daily.seed : 0);
   S = {
     level,
     crossings: null,
@@ -148,8 +193,14 @@ function loadLevel(n) {
     gl: useGL,
   };
   S.intro = pickIntro(level);
+  S.mode = opts.daily ? 'daily' : 'level';
+  S.daily = opts.daily || null;
+  if (opts.daily) S.winCoins = dailyReward(dailyState(localStorage, opts.daily.day).nextStreak);
   if (level.special && !query.has('demo')) S.banner = { kind: level.special, at: clock() };
-  localStorage.setItem(CFG.saveKey, String(n));
+  if (!opts.daily) {
+    localStorage.setItem(CFG.saveKey, String(n));
+    bumpMaxLevel(localStorage, n);
+  }
   resize();
   recompute();
 }
@@ -538,6 +589,16 @@ async function claimWin(withAd) {
     mult = CFG.economy.winAdMultiplier;
   }
   S.busy = true;
+  if (S.mode === 'daily') {
+    // испытание дня: серия и награда, потом — обратно на свой уровень и карта
+    const day = S.daily.day;
+    completeDaily(localStorage, day);
+    addCoins(S.winCoins * mult);
+    feedback(settings, 'coin');
+    loadLevel(parseInt(localStorage.getItem(CFG.saveKey) || '1', 10) || 1);
+    openMap();
+    return;
+  }
   addCoins(S.winCoins * mult);
   feedback(settings, 'coin');
   const n = S.level.n;
@@ -635,7 +696,7 @@ function onTap(x, y) {
     if (!b) return;
     if (b.key === 'restart') {
       feedback(settings, 'click');
-      loadLevel(S.level.n);
+      loadLevel(S.level.n, S.daily ? { daily: S.daily } : {});
     } else if (b.key === 'adMoves') adContinue();
     else if (!(inv[b.key] > 0)) {
       openShop();
@@ -649,12 +710,16 @@ function onTap(x, y) {
   }
   if (inCircle(x, y, L.restart, 8)) {
     feedback(settings, 'click');
-    loadLevel(S.level.n);
+    loadLevel(S.level.n, S.daily ? { daily: S.daily } : {});
     return;
   }
   if (inCircle(x, y, L.gearBtn, 8)) {
     S.settingsOpen = !S.settingsOpen;
     feedback(settings, 'click');
+    return;
+  }
+  if (inRect(x, y, L.levelPill) && !S.recording) {
+    openMap();
     return;
   }
   const bb = L.boosters.find((b) => inCircle(x, y, b));
@@ -745,6 +810,8 @@ function update(dt, now) {
     S.won = true;
     S.endAt = now;
     S.cutMode = false;
+    S.winStars = starsFor(S.movesUsed || 0, S.level.solution.length, S.adContinueUsed);
+    if (S.mode === 'level') saveStars(localStorage, S.level.n, S.winStars);
     S.winKeys = adsAvailable() ? ['x3', 'claim'] : ['claim'];
     confetti();
     feedback(settings, 'win');
@@ -779,12 +846,41 @@ const local = (e) => {
 canvas.addEventListener('pointerdown', (e) => {
   unlockAudio();
   canvas.setPointerCapture?.(e.pointerId);
+  if (map) {
+    // на карте: протяжка — прокрутка, короткое касание — нажатие
+    map.down = { y: e.clientY, scroll: map.scroll, moved: false };
+    return;
+  }
   onTap(...local(e));
 });
-canvas.addEventListener('pointermove', (e) => dragTo(...local(e)));
+canvas.addEventListener('pointermove', (e) => {
+  if (map) {
+    if (map.down) {
+      const dy = e.clientY - map.down.y;
+      if (Math.abs(dy) > 8) map.down.moved = true;
+      if (map.down.moved) {
+        const ml = mapLayout(L, mapInfo(), 0);
+        map.scroll = Math.max(0, Math.min(ml.maxScroll, map.down.scroll - dy));
+      }
+    }
+    return;
+  }
+  dragTo(...local(e));
+});
 canvas.addEventListener('pointerup', (e) => {
+  if (map) {
+    const d = map.down;
+    map.down = null;
+    if (d && !d.moved) mapTap(...local(e));
+    return;
+  }
   dragTo(...local(e));
   drop();
+});
+canvas.addEventListener('wheel', (e) => {
+  if (!map) return;
+  const ml = mapLayout(L, mapInfo(), 0);
+  map.scroll = Math.max(0, Math.min(ml.maxScroll, map.scroll + e.deltaY));
 });
 canvas.addEventListener('pointercancel', () => {
   if (S.drag) {
@@ -822,6 +918,7 @@ function render(now) {
     S.gl = useGL && glReady();
     if (S.gl) renderGL(S, L, now);
   }
+  S.mapView = map ? { ...mapInfo(), scroll: map.scroll } : null;
   draw(ctx, S, L, now);
 }
 
