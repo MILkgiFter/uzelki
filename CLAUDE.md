@@ -8,6 +8,7 @@
 - `npm install` · запуск `npm run dev` → `http://localhost:5173` · сборка `npm run build` · тесты `npm test`
 - Ролик: открыть `http://localhost:5173/?demo&level=9` (параметр `gap` — пауза между тапами, мс), дождаться заголовка «DEMO: готово», затем `npm run video` → `video/uzelki-demo.mp4`.
 - Заставка (логотип студии → «Узелки» с загрузкой) идёт при каждом запуске; `?nosplash` — без неё, в `?demo` её нет.
+- Android: `sh tools/build-debug.sh` (APK), `sh tools/make-upload-key.sh` (ключ, один раз), `sh tools/build-release.sh` (AAB для Play). Нужен JDK 21. Иконка: открыть `/icon.html`, затем `sh tools/make-icons.sh`.
 - Пульт звуков: `http://localhost:5173/soundboard.html`.
 
 ## Структура
