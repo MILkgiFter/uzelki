@@ -45,6 +45,23 @@ export function lockLeft(locks, id, end, removed) {
   return l ? Math.max(0, l.n - removed) : 0;
 }
 
+// На каком ходу решения снимается каждая верёвка (1 — после первого хода). Для бомб-фитилей.
+export function removalSteps(ropes0, solution) {
+  let ropes = ropes0.map((r) => ({ ...r, pts: r.pts.map((q) => q.slice()), sags: (r.sags || []).slice() }));
+  const out = new Map();
+  let z = 1000;
+  solution.forEach((m, i) => {
+    applyMove(ropes, m, z++);
+    for (;;) {
+      const free = new Set(freeRopes(ropes));
+      if (!free.size) break;
+      for (const id of free) out.set(id, i + 1);
+      ropes = ropes.filter((r) => !free.has(r.id));
+    }
+  });
+  return out;
+}
+
 // Точки пересечений между верёвками на доске (в клетках) — чтобы показать игроку узлы
 export function crossingPoints(ropes) {
   const out = [];
@@ -163,7 +180,10 @@ export function untangleParams(n) {
   // замки: с уровня K.from, по одному-три
   const K = CFG.mechanics.locks;
   const locks = n >= K.from ? Math.min(K.max, 1 + Math.floor((n - K.from) / K.growEvery)) : 0;
-  return { ...base, cols, rows, scramble, slack, stones, locks };
+  // бомбы-фитили: верёвку надо распутать за N ходов
+  const F = CFG.mechanics.fuses;
+  const fuses = n >= F.from && (n - F.from) % F.every === 0 ? Math.min(F.max, 1 + Math.floor((n - F.from) / F.growEvery)) : 0;
+  return { ...base, cols, rows, scramble, slack, stones, locks, fuses };
 }
 
 function shuffle(rng, arr) {
@@ -352,6 +372,14 @@ export function generateUntangle(n) {
     const locks = p.locks ? pickLocks(rng, ropes, p) : [];
     const solution = greedySolve(ropes, p.cols, p.rows, 40, p.stoneKeys, locks);
     if (!solution || solution.length === 0) continue;
+    // бомба вешается на верёвку, которая по решению снимается не первой; срок = её ход + небольшой запас
+    let fuses = [];
+    if (p.fuses) {
+      const steps = removalSteps(ropes, solution);
+      const cand = shuffle(rng, [...steps.entries()].filter(([, k]) => k >= 2));
+      fuses = cand.slice(0, p.fuses).map(([id, k]) => ({ id, n: k + CFG.mechanics.fuses.slack }));
+      if (fuses.length < p.fuses) continue;
+    }
     const queue = paint(rng, ropes, p);
     return {
       n,
@@ -361,6 +389,7 @@ export function generateUntangle(n) {
       ropes,
       stones,
       locks,
+      fuses,
       queue,
       slots: p.slots,
       bufferCap: p.bufferCap,

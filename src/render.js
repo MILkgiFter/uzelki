@@ -959,10 +959,11 @@ function drawLose(ctx, S, L, now) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = `900 28px ${FONT}`;
-  inkText(ctx, 'Ходы закончились', L.W / 2, top + 44, TOON.red.main, 5);
+  const fuse = S.loseReason === 'fuse';
+  inkText(ctx, fuse ? 'Бабах!' : 'Ходы закончились', L.W / 2, top + 44, TOON.red.main, 5);
   ctx.fillStyle = C.textSoft;
   ctx.font = `700 15px ${FONT}`;
-  ctx.fillText('Возьми ещё ходов или начни заново', L.W / 2, top + 78);
+  ctx.fillText(fuse ? 'Фитиль догорел — отмени ход' : 'Возьми ещё ходов или начни заново', L.W / 2, top + 78);
   for (const b of buttons) {
     if (b.key === 'adMoves') pillButton(ctx, b, '+' + CFG.untangle.adMoves + ' ходов бесплатно', { primary: true, ad: true });
     else if (b.key === 'restart') pillButton(ctx, b, 'Начать заново');
@@ -1680,6 +1681,64 @@ function drawLocks(ctx, S, L, now) {
   }
 }
 
+// ---------- Бомбы-фитили ----------
+
+// Мультяшная бомба: тёмный шар с бликом, фитиль с искрой, число ходов
+function bomb(ctx, x, y, s, n, now, hot) {
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  // фитиль
+  ctx.strokeStyle = C.outline;
+  ctx.lineWidth = s * 0.22;
+  ctx.beginPath();
+  ctx.moveTo(x + s * 0.45, y - s * 0.62);
+  ctx.quadraticCurveTo(x + s * 0.75, y - s * 1.0, x + s * 0.95, y - s * 0.95);
+  ctx.stroke();
+  ctx.strokeStyle = '#C8A577';
+  ctx.lineWidth = s * 0.1;
+  ctx.stroke();
+  // искра
+  const fl = 0.75 + 0.25 * Math.sin(now / 60);
+  ctx.fillStyle = '#FFC738';
+  ctx.beginPath();
+  ctx.arc(x + s * 0.98, y - s * 0.98, s * 0.22 * fl, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#FF6A2F';
+  ctx.beginPath();
+  ctx.arc(x + s * 0.98, y - s * 0.98, s * 0.11 * fl, 0, Math.PI * 2);
+  ctx.fill();
+  // шар
+  const col = hot ? { main: '#E8455E', shade: '#C42D46', dark: '#7A1526' } : { main: '#4A3C52', shade: '#382C40', dark: '#1E1622' };
+  toonCircle(ctx, x, y, s * 0.82, col, { depth: 0, ink: Math.max(2.2, s * 0.13) });
+  ctx.font = `900 ${Math.round(s * 0.95)}px ${FONT}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  inkText(ctx, String(n), x, y + s * 0.06, '#FFFFFF', Math.max(2.5, s * 0.2));
+  ctx.restore();
+}
+
+function drawFuses(ctx, S, L, now) {
+  if (!S.level.fuses || !S.level.fuses.length || S.won) return;
+  const s = Math.max(16, L.cell * 0.38);
+  for (const f of S.level.fuses) {
+    if (S.removed.has(f.id) || S.waiting.has(f.id)) continue;
+    if (S.drag && S.drag.id === f.id) continue;
+    const rope = S.level.ropes.find((r) => r.id === f.id);
+    const pts = ropePixels(rope, L);
+    const [mx, my] = pts[Math.floor(pts.length / 2)];
+    const [x, y] = S.toScreen(mx, my);
+    const left = Math.max(0, f.n - (S.movesUsed || 0));
+    const hot = left <= 2;
+    const k = hot ? 1 + 0.12 * Math.max(0, Math.sin(now / 110)) : 1;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(k, k);
+    bomb(ctx, 0, 0, s, left, now, hot);
+    ctx.restore();
+  }
+}
+
 // ---------- Карточка «Новое!» (первая встреча с механикой) ----------
 
 // Перенос текста по словам в пределах ширины
@@ -1703,6 +1762,7 @@ function mechIcon(ctx, key, x, y, s) {
   ctx.lineJoin = 'round';
   ctx.strokeStyle = C.outline;
   if (key === 'locks') padlock(ctx, x, y + s * 0.1, s * 0.9, 2);
+  if (key === 'fuses') bomb(ctx, x - s * 0.15, y + s * 0.1, s * 0.85, 3, performance.now(), false);
   if (key === 'stones') {
     // булыжник и перечёркнутое кольцо рядом
     ctx.lineWidth = 3;
@@ -1876,6 +1936,7 @@ export function draw(ctx, S, L, now) {
   if (S.tutorial && !S.drag) drawTutorial(ctx, S, L, now);
 
   drawLocks(ctx, S, L, now);
+  drawFuses(ctx, S, L, now);
   drawBoosters(ctx, S, L, now);
   if (S.settingsOpen && !S.recording) drawSettings(ctx, S, L);
   if (S.cutMode) hintPill(ctx, L, 'Выбери верёвку, чтобы разрезать', L.by - CFG.boardFrame);

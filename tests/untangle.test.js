@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { generateUntangle, tangleMap, freeRopes, applyMove, canMoveTo, ropesTangled, ropesFoul, occupied, crossingPoints, isGrabbable, overStone, lockLeft } from '../src/untangle.js';
+import { generateUntangle, tangleMap, freeRopes, applyMove, canMoveTo, ropesTangled, ropesFoul, occupied, crossingPoints, isGrabbable, overStone, lockLeft, removalSteps } from '../src/untangle.js';
 
 const clone = (level) => level.ropes.map((r) => ({ ...r, pts: r.pts.map((q) => q.slice()), sags: r.sags.slice() }));
 
@@ -134,5 +134,19 @@ describe('замки', () => {
       }
       expect(ropes.length, 'доска пустая, уровень ' + n).toBe(0);
     }
+  });
+});
+
+describe('бомбы', () => {
+  it('срок бомбы не меньше хода, на котором решение её снимает', () => {
+    let seen = 0;
+    for (let n = 23; n <= 60; n++) {
+      const l = generateUntangle(n);
+      if (!l.fuses.length) continue;
+      seen++;
+      const steps = removalSteps(l.ropes, l.solution);
+      for (const f of l.fuses) expect(steps.get(f.id), 'уровень ' + n).toBeLessThanOrEqual(f.n);
+    }
+    expect(seen).toBeGreaterThan(5);
   });
 });

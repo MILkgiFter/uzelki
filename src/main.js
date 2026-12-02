@@ -210,6 +210,7 @@ function snapshot() {
     bank: cloneBank(S.bank),
     waiting: new Set(S.waiting),
     movesLeft: S.movesLeft,
+    movesUsed: S.movesUsed || 0,
     topZ: S.topZ,
   });
   if (S.snapshots.length > 30) S.snapshots.shift();
@@ -227,6 +228,7 @@ function restoreSnapshot(sn) {
     bank: sn.bank,
     waiting: sn.waiting,
     movesLeft: sn.movesLeft,
+    movesUsed: sn.movesUsed,
     topZ: sn.topZ,
     flyers: [],
     coils: [],
@@ -349,6 +351,7 @@ function doMove(m, now = clock()) {
   snapshot();
   applyMove(S.level.ropes, m, ++S.topZ);
   S.movesLeft--;
+  S.movesUsed = (S.movesUsed || 0) + 1;
   feedback(settings, 'drop');
   recompute();
   settle(now);
@@ -746,10 +749,22 @@ function update(dt, now) {
     feedback(settings, 'win');
     return;
   }
+  // проигрыш: бомба — фитиль догорел, а верёвка с бомбой ещё запутана
+  const boom = (S.level.fuses || []).find((f) => !S.removed.has(f.id) && !S.waiting.has(f.id) && (S.movesUsed || 0) >= f.n);
+  if (boom && !S.cutMode) {
+    S.lost = true;
+    S.loseReason = 'fuse';
+    S.endAt = now;
+    S.loseKeys = ['undo', 'restart'];
+    S.shakes.set(boom.id, now);
+    feedback(settings, 'lose');
+    return;
+  }
   // проигрыш: ходы кончились, а запутанные верёвки остались
   const tangled = boardRopes().some((r) => S.tangle.get(r.id)?.size);
   if (S.movesLeft <= 0 && tangled && !S.cutMode) {
     S.lost = true;
+    S.loseReason = 'moves';
     S.endAt = now;
     S.loseKeys = [...(adsAvailable() && !S.adContinueUsed ? ['adMoves'] : []), 'undo', 'restart'];
     feedback(settings, 'lose');
