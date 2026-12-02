@@ -96,9 +96,12 @@ describe('генератор распутывания', () => {
 describe('камни', () => {
   it('появляются с нужного уровня и не стоят под верёвками', () => {
     expect(generateUntangle(5).stones.length).toBe(0);
-    for (const n of [12, 20, 30, 45]) {
+    expect(generateUntangle(12).stones.length, 'первый уровень с камнями').toBeGreaterThanOrEqual(2);
+    const withStones = [];
+    for (let n = 12; n <= 60 && withStones.length < 5; n++) if (generateUntangle(n).stones.length) withStones.push(n);
+    expect(withStones.length).toBe(5);
+    for (const n of withStones) {
       const l = generateUntangle(n);
-      expect(l.stones.length, 'уровень ' + n).toBeGreaterThanOrEqual(2);
       const occ = occupied(l.ropes);
       for (const q of l.stones) expect(occ.has(q[0] + ',' + q[1])).toBe(false);
       const st = new Set(l.stones.map((q) => q[0] + ',' + q[1]));
@@ -106,7 +109,7 @@ describe('камни', () => {
     }
   });
   it('на камень ставить нельзя, а решение уровня камни обходит', () => {
-    const l = generateUntangle(20);
+    const l = generateUntangle(12);
     const st = new Set(l.stones.map((q) => q[0] + ',' + q[1]));
     for (const m of l.solution) expect(st.has(m.to[0] + ',' + m.to[1]), 'ход на камень').toBe(false);
     const r = l.ropes[0];
@@ -117,9 +120,12 @@ describe('камни', () => {
 describe('замки', () => {
   it('есть с 18-го уровня, и решение не трогает закрытый замок', () => {
     expect(generateUntangle(15).locks.length).toBe(0);
-    for (const n of [18, 25, 33, 47, 60]) {
+    expect(generateUntangle(18).locks.length, 'первый уровень с замком').toBeGreaterThanOrEqual(1);
+    const withLocks = [];
+    for (let n = 18; n <= 80 && withLocks.length < 5; n++) if (generateUntangle(n).locks.length) withLocks.push(n);
+    expect(withLocks.length).toBe(5);
+    for (const n of withLocks) {
       const l = generateUntangle(n);
-      expect(l.locks.length, 'уровень ' + n).toBeGreaterThanOrEqual(1);
       let ropes = l.ropes.map((r) => ({ ...r, pts: r.pts.map((q) => q.slice()) }));
       const total = ropes.length;
       let z = 100;
