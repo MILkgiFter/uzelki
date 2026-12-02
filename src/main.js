@@ -95,6 +95,7 @@ function mapTap(x, y) {
     feedback(settings, 'click');
     return;
   }
+  if (y < ml.headH) return; // под шапкой — прокрученные невидимые кнопки
   if (inRect(x, y, ml.dailyBtn) && !info.daily.done) {
     const d = dailyLevel(todayIndex(), info.max);
     map = null;
@@ -107,7 +108,7 @@ function mapTap(x, y) {
     if (Math.hypot(x - nd.x, y - nd.y) <= nd.r + 6) {
       map = null;
       feedback(settings, 'click');
-      loadLevel(nd.n);
+      loadLevel(nd.n, { replay: nd.n < info.max });
       return;
     }
   }
@@ -141,7 +142,11 @@ function pickIntro(level) {
 function closeIntro() {
   const seen = seenIntros();
   seen.add(S.intro.key);
-  localStorage.setItem(SEEN_KEY, JSON.stringify([...seen]));
+  try {
+    localStorage.setItem(SEEN_KEY, JSON.stringify([...seen]));
+  } catch {
+    // приватный режим/нет места — просто покажем карточку снова в другой раз
+  }
   S.intro = null;
   feedback(settings, 'click');
 }
@@ -194,10 +199,11 @@ function loadLevel(n, opts = {}) {
   };
   S.intro = pickIntro(level);
   S.mode = opts.daily ? 'daily' : 'level';
+  S.replay = !!opts.replay;
   S.daily = opts.daily || null;
   if (opts.daily) S.winCoins = dailyReward(dailyState(localStorage, opts.daily.day).nextStreak);
   if (level.special && !query.has('demo')) S.banner = { kind: level.special, at: clock() };
-  if (!opts.daily) {
+  if (!opts.daily && !opts.replay) {
     localStorage.setItem(CFG.saveKey, String(n));
     bumpMaxLevel(localStorage, n);
   }
@@ -601,6 +607,12 @@ async function claimWin(withAd) {
   }
   addCoins(S.winCoins * mult);
   feedback(settings, 'coin');
+  if (S.replay) {
+    // переигранный старый уровень — обратно к своему и на карту (звёзды уже записаны)
+    loadLevel(parseInt(localStorage.getItem(CFG.saveKey) || '1', 10) || 1);
+    openMap();
+    return;
+  }
   const n = S.level.n;
   await betweenLevels(n);
   loadLevel(n + 1);
@@ -696,7 +708,7 @@ function onTap(x, y) {
     if (!b) return;
     if (b.key === 'restart') {
       feedback(settings, 'click');
-      loadLevel(S.level.n, S.daily ? { daily: S.daily } : {});
+      loadLevel(S.level.n, S.daily ? { daily: S.daily } : { replay: S.replay });
     } else if (b.key === 'adMoves') adContinue();
     else if (!(inv[b.key] > 0)) {
       openShop();
@@ -710,7 +722,7 @@ function onTap(x, y) {
   }
   if (inCircle(x, y, L.restart, 8)) {
     feedback(settings, 'click');
-    loadLevel(S.level.n, S.daily ? { daily: S.daily } : {});
+    loadLevel(S.level.n, S.daily ? { daily: S.daily } : { replay: S.replay });
     return;
   }
   if (inCircle(x, y, L.gearBtn, 8)) {
@@ -883,6 +895,7 @@ canvas.addEventListener('wheel', (e) => {
   map.scroll = Math.max(0, Math.min(ml.maxScroll, map.scroll + e.deltaY));
 });
 canvas.addEventListener('pointercancel', () => {
+  if (map) map.down = null;
   if (S.drag) {
     S.drag = null;
     S.boardStamp++;
