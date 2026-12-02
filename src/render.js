@@ -1,6 +1,6 @@
 // Рисование и геометрия экрана.
 import { CFG } from './config.js';
-import { t } from './i18n.js';
+import { t as tr } from './i18n.js';
 import { makeRng, ropePath } from './level.js';
 import { chapterOf, chapterTitle, totalStars } from './progress.js';
 import { specialOf } from './untangle.js';
@@ -781,7 +781,7 @@ function drawBoosters(ctx, S, L, now) {
     ctx.font = `800 12px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(t(BOOSTER_LABEL[b.key]), b.x, b.y + b.r + 17);
+    ctx.fillText(tr(BOOSTER_LABEL[b.key]), b.x, b.y + b.r + 17);
   }
 }
 
@@ -939,10 +939,10 @@ function drawWin(ctx, S, L, now) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = `900 34px ${FONT}`;
-  inkText(ctx, t('win.title'), L.W / 2, top + 96, TOON.orange.main, 6);
+  inkText(ctx, tr('win.title'), L.W / 2, top + 96, TOON.orange.main, 6);
   ctx.fillStyle = C.textSoft;
   ctx.font = `700 15px ${FONT}`;
-  ctx.fillText(S.mode === 'daily' ? t('win.daily') : t('win.level', { n: S.level.n }), L.W / 2, top + 128);
+  ctx.fillText(S.mode === 'daily' ? tr('win.daily') : tr('win.level', { n: S.level.n }), L.W / 2, top + 128);
   // награда
   ctx.font = `900 24px ${FONT}`;
   const txt = '+' + S.winCoins;
@@ -951,8 +951,8 @@ function drawWin(ctx, S, L, now) {
   ctx.fillStyle = C.inkText;
   ctx.fillText(txt, L.W / 2 + 10, top + 163);
   for (const b of buttons) {
-    if (b.key === 'x3') pillButton(ctx, b, t('win.claimX', { n: CFG.economy.winAdMultiplier }), { primary: true, ad: true });
-    else pillButton(ctx, b, S.winKeys.length > 1 ? t('win.claim') : t('win.next'), { primary: S.winKeys.length === 1 });
+    if (b.key === 'x3') pillButton(ctx, b, tr('win.claimX', { n: CFG.economy.winAdMultiplier }), { primary: true, ad: true });
+    else pillButton(ctx, b, S.winKeys.length > 1 ? tr('win.claim') : tr('win.next'), { primary: S.winKeys.length === 1 });
   }
   ctx.restore();
   ctx.globalAlpha = 1;
@@ -970,15 +970,15 @@ function drawLose(ctx, S, L, now) {
   ctx.textBaseline = 'middle';
   ctx.font = `900 28px ${FONT}`;
   const fuse = S.loseReason === 'fuse';
-  inkText(ctx, fuse ? t('lose.fuse') : t('lose.moves'), L.W / 2, top + 44, TOON.red.main, 5);
+  inkText(ctx, fuse ? tr('lose.fuse') : tr('lose.moves'), L.W / 2, top + 44, TOON.red.main, 5);
   ctx.fillStyle = C.textSoft;
   ctx.font = `700 15px ${FONT}`;
-  ctx.fillText(fuse ? t('lose.fuseSub') : t('lose.movesSub'), L.W / 2, top + 78);
+  ctx.fillText(fuse ? tr('lose.fuseSub') : tr('lose.movesSub'), L.W / 2, top + 78);
   for (const b of buttons) {
-    if (b.key === 'adMoves') pillButton(ctx, b, t('lose.adMoves', { n: CFG.untangle.adMoves }), { primary: true, ad: true });
-    else if (b.key === 'restart') pillButton(ctx, b, t('lose.restart'));
+    if (b.key === 'adMoves') pillButton(ctx, b, tr('lose.adMoves', { n: CFG.untangle.adMoves }), { primary: true, ad: true });
+    else if (b.key === 'restart') pillButton(ctx, b, tr('lose.restart'));
     else {
-      const label = b.key === 'undo' ? t('lose.undo') : t('lose.slot');
+      const label = b.key === 'undo' ? tr('lose.undo') : tr('lose.slot');
       pillButton(ctx, b, label, { primary: true, enabled: S.boosterEnabled(b.key), badgeText: String(S.inv[b.key]) });
     }
   }
@@ -1023,20 +1023,20 @@ export function shopLayout(L, shop) {
   const rows = [];
   const heads = [];
   let y = 96;
-  heads.push({ text: t('shop.boosters'), y });
+  heads.push({ text: tr('shop.boosters'), y });
   y += 26;
   for (const key of ['undo', 'slot', 'scissors']) {
     rows.push({ kind: 'booster', key, y, h: 52 });
     y += 58;
   }
   if (shop.freeAvailable) {
-    heads.push({ text: t('shop.free'), y });
+    heads.push({ text: tr('shop.free'), y });
     y += 26;
     rows.push({ kind: 'coinAd', y, h: 52 });
     y += 58;
   }
   if (shop.items.length) {
-    heads.push({ text: t('shop.buy'), y });
+    heads.push({ text: tr('shop.buy'), y });
     y += 26;
     for (const it of shop.items) {
       rows.push({ kind: 'product', id: it.id, y, h: 52 });
@@ -1070,7 +1070,7 @@ function drawShop(ctx, S, L, now) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = `900 26px ${FONT}`;
-  inkText(ctx, t('shop.title'), sh.w / 2, 32, TOON.orange.main, 5);
+  inkText(ctx, tr('shop.title'), sh.w / 2, 32, TOON.orange.main, 5);
   ctx.font = `800 22px ${FONT}`;
   const bal = String(S.coins);
   const bw = ctx.measureText(bal).width;
@@ -1098,7 +1098,7 @@ function drawShop(ctx, S, L, now) {
       ctx.fillStyle = C.textSoft;
       ctx.font = `600 13px ${FONT}`;
       ctx.textAlign = 'center';
-      ctx.fillText(t('shop.restore'), sh.w / 2, r.y + r.h / 2);
+      ctx.fillText(tr('shop.restore'), sh.w / 2, r.y + r.h / 2);
       continue;
     }
     ctx.fillStyle = C.recess;
@@ -1111,15 +1111,15 @@ function drawShop(ctx, S, L, now) {
     if (r.kind === 'booster') {
       rowIconCircle(ctx, r.x + 30, cy, TOON.cream);
       icon(ctx, r.key, r.x + 30, cy, 0.8, C.outline);
-      title = t(SHOP_BOOSTER_TITLE[r.key]);
-      sub = t('shop.have', { n: S.inv[r.key] });
+      title = tr(SHOP_BOOSTER_TITLE[r.key]);
+      sub = tr('shop.have', { n: S.inv[r.key] });
       const price = CFG.economy.prices[r.key];
       pillButton(ctx, btn, '', { primary: true, coins: price, enabled: S.coins >= price });
     } else if (r.kind === 'coinAd') {
       drawCoin(ctx, r.x + 30, cy, 17);
-      title = t('shop.coinAd', { n: CFG.economy.coinAdReward });
-      sub = t('shop.left', { n: S.shop.coinAdsLeft });
-      pillButton(ctx, btn, t('shop.watch'), { primary: true, ad: true, enabled: S.shop.coinAdsLeft > 0 });
+      title = tr('shop.coinAd', { n: CFG.economy.coinAdReward });
+      sub = tr('shop.left', { n: S.shop.coinAdsLeft });
+      pillButton(ctx, btn, tr('shop.watch'), { primary: true, ad: true, enabled: S.shop.coinAdsLeft > 0 });
     } else {
       const it = S.shop.items.find((p) => p.id === r.id);
       if (it.id === 'no_ads') {
@@ -1142,9 +1142,9 @@ function drawShop(ctx, S, L, now) {
         const n = it.id === 'coins_small' ? 1 : it.id === 'coins_big' ? 2 : 3;
         for (let i = 0; i < n; i++) drawCoin(ctx, r.x + 30 + (i - (n - 1) / 2) * 7, cy - i * 3 + (n - 1), 14);
       }
-      title = t('product.' + it.id + '.title');
-      sub = t('product.' + it.id + '.desc');
-      if (it.owned) pillButton(ctx, btn, t('shop.owned'), { enabled: false });
+      title = tr('product.' + it.id + '.title');
+      sub = tr('product.' + it.id + '.desc');
+      if (it.owned) pillButton(ctx, btn, tr('shop.owned'), { enabled: false });
       else pillButton(ctx, btn, it.price || '—', { primary: true, enabled: it.available });
     }
     const textW = btn.x - (r.x + 58) - 8;
@@ -1187,12 +1187,12 @@ function drawAdOverlay(ctx, S, L) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = `800 22px ${FONT}`;
-  ctx.fillText(t('ad.title'), L.W / 2, L.H / 2 - 20);
+  ctx.fillText(tr('ad.title'), L.W / 2, L.H / 2 - 20);
   if (S.adShowing.dev) {
     const t = Math.min(1, (performance.now() - S.adShowing.at) / CFG.ads.devAdMs);
     ctx.font = `600 14px ${FONT}`;
     ctx.fillStyle = 'rgba(255,255,255,0.7)';
-    ctx.fillText(t('ad.dev'), L.W / 2, L.H / 2 + 10);
+    ctx.fillText(tr('ad.dev'), L.W / 2, L.H / 2 + 10);
     ctx.fillStyle = 'rgba(255,255,255,0.2)';
     rrect(ctx, L.W / 2 - 90, L.H / 2 + 34, 180, 8, 4);
     ctx.fill();
@@ -1480,7 +1480,7 @@ function drawTutorial(ctx, S, L, now) {
   ctx.fill();
   ctx.restore();
   // подпись над доской
-  hintPill(ctx, L, t('tutorial'), L.by - CFG.boardFrame - 18);
+  hintPill(ctx, L, tr('tutorial'), L.by - CFG.boardFrame - 18);
 }
 
 // Плашка-подпись над доской (обучение, режим ножниц)
@@ -1526,7 +1526,7 @@ function drawHud(ctx, S, L) {
   const { level } = S;
   const y = L.restart.y;
   // уровень по центру
-  const label = S.mode === 'daily' ? t('hud.daily') : t('hud.level', { n: level.n });
+  const label = S.mode === 'daily' ? tr('hud.daily') : tr('hud.level', { n: level.n });
   const ph = 36;
   // центр между левыми кнопками и монетами, чтобы не наезжать; длинная надпись — шрифт мельче
   const leftEdge = L.restart.x + L.restart.r + 8;
@@ -1565,7 +1565,7 @@ function drawMovesCard(ctx, S, L, now) {
   ctx.textBaseline = 'middle';
   ctx.font = `900 11px ${FONT}`;
   ctx.fillStyle = low ? '#FFFFFF' : C.textSoft;
-  ctx.fillText(t('hud.moves'), r.x + r.w / 2, r.y + 17);
+  ctx.fillText(tr('hud.moves'), r.x + r.w / 2, r.y + 17);
   ctx.font = `900 30px ${FONT}`;
   if (low) inkText(ctx, String(S.movesLeft), r.x + r.w / 2, r.y + r.h / 2 + 7, '#FFFFFF', 5);
   else {
@@ -1603,7 +1603,7 @@ function drawQueueCard(ctx, bank, L) {
   ctx.textBaseline = 'middle';
   ctx.fillStyle = C.textSoft;
   ctx.font = `900 11px ${FONT}`;
-  ctx.fillText(t('hud.next'), r.x + r.w / 2, r.y + 17);
+  ctx.fillText(tr('hud.next'), r.x + r.w / 2, r.y + 17);
   if (left > 0) {
     // следующая катушка из очереди и сколько их всего
     miniSpool(ctx, r.x + r.w / 2 - 8, r.y + r.h / 2 + 7, bank.queue[bank.qi]);
@@ -1631,7 +1631,7 @@ function toggle(ctx, x, y, on) {
 function drawSettings(ctx, S, L) {
   const p = L.settingsPanel;
   toonRect(ctx, p.x, p.y, p.w, p.h, 18, TOON.cream, { depth: 5, gloss: false });
-  const names = { sound: t('set.sound'), music: t('set.music'), vibro: t('set.vibro') };
+  const names = { sound: tr('set.sound'), music: tr('set.music'), vibro: tr('set.vibro') };
   for (const row of p.rows) {
     const on = S.settings[row.key];
     ctx.fillStyle = C.recess;
@@ -1774,13 +1774,13 @@ function drawBanner(ctx, S, L, now) {
   ctx.translate(L.W / 2, y);
   ctx.scale(sc, sc);
   ctx.font = `900 30px ${FONT}`;
-  const w = Math.min(L.W - 24, ctx.measureText(t(B.title)).width + 48);
+  const w = Math.min(L.W - 24, ctx.measureText(tr(B.title)).width + 48);
   toonRect(ctx, -w / 2, -40, w, 80, 22, B.col(), { depth: 6, ink: 3 });
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  inkText(ctx, t(B.title), 0, -10, '#FFFFFF', 6);
+  inkText(ctx, tr(B.title), 0, -10, '#FFFFFF', 6);
   ctx.font = `800 14px ${FONT}`;
-  inkText(ctx, t(B.sub), 0, 20, '#FFFFFF', 3.5);
+  inkText(ctx, tr(B.sub), 0, 20, '#FFFFFF', 3.5);
   ctx.restore();
   ctx.globalAlpha = 1;
 }
@@ -1858,20 +1858,20 @@ function drawIntro(ctx, S, L, now) {
   const w = Math.min(320, L.W - 36);
   // плашка «НОВОЕ!»
   ctx.font = `900 14px ${FONT}`;
-  const bw = ctx.measureText(t('intro.new')).width + 28;
+  const bw = ctx.measureText(tr('intro.new')).width + 28;
   toonRect(ctx, L.W / 2 - bw / 2, top - 14, bw, 28, 14, TOON.orange, { depth: 3, gloss: false });
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  inkText(ctx, t('intro.new'), L.W / 2, top - 1, '#FFFFFF', 3.5);
+  inkText(ctx, tr('intro.new'), L.W / 2, top - 1, '#FFFFFF', 3.5);
   mechIcon(ctx, S.intro.key, L.W / 2, top + 72, 34);
   ctx.font = `900 28px ${FONT}`;
-  inkText(ctx, t('intro.' + S.intro.key + '.title'), L.W / 2, top + 140, TOON.orange.main, 5);
+  inkText(ctx, tr('intro.' + S.intro.key + '.title'), L.W / 2, top + 140, TOON.orange.main, 5);
   ctx.font = `700 15px ${FONT}`;
   ctx.fillStyle = C.inkText;
-  const lines = wrapLines(ctx, t('intro.' + S.intro.key + '.text'), w - 48);
+  const lines = wrapLines(ctx, tr('intro.' + S.intro.key + '.text'), w - 48);
   lines.forEach((ln, i) => ctx.fillText(ln, L.W / 2, top + 180 + i * 21));
   const b = { x: L.W / 2 - 100, y: top + 330 - 66, w: 200, h: 46 };
-  pillButton(ctx, b, t('intro.ok'), { primary: true, enabled: now - S.intro.at > CFG.introLockMs });
+  pillButton(ctx, b, tr('intro.ok'), { primary: true, enabled: now - S.intro.at > CFG.introLockMs });
   ctx.restore();
   ctx.globalAlpha = 1;
 }
@@ -1942,18 +1942,18 @@ function drawMap(ctx, S, L, now) {
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.font = `900 20px ${FONT}`;
-  inkText(ctx, t('map.daily'), d.x + 18, d.y + 30, TOON.green.main, 4.5);
+  inkText(ctx, tr('map.daily'), d.x + 18, d.y + 30, TOON.green.main, 4.5);
   ctx.font = `800 13px ${FONT}`;
   ctx.fillStyle = C.textSoft;
   const st = info.daily;
   const tw = ml.dailyBtn.x - d.x - 26;
-  ctx.fillText(fitText(ctx, st.streak > 0 ? t('map.streak', { n: st.streak }) : t('map.streak0'), tw), d.x + 18, d.y + 58);
-  ctx.fillText(fitText(ctx, t('map.dailyNew'), tw), d.x + 18, d.y + 78);
+  ctx.fillText(fitText(ctx, st.streak > 0 ? tr('map.streak', { n: st.streak }) : tr('map.streak0'), tw), d.x + 18, d.y + 58);
+  ctx.fillText(fitText(ctx, tr('map.dailyNew'), tw), d.x + 18, d.y + 78);
   if (st.done) {
     ctx.font = `900 16px ${FONT}`;
     ctx.textAlign = 'center';
-    inkText(ctx, t('map.done'), ml.dailyBtn.x + ml.dailyBtn.w / 2, ml.dailyBtn.y + ml.dailyBtn.h / 2, TOON.green.main, 4);
-  } else pillButton(ctx, ml.dailyBtn, t('map.play'), { primary: true });
+    inkText(ctx, tr('map.done'), ml.dailyBtn.x + ml.dailyBtn.w / 2, ml.dailyBtn.y + ml.dailyBtn.h / 2, TOON.green.main, 4);
+  } else pillButton(ctx, ml.dailyBtn, tr('map.play'), { primary: true });
   // главы и уровни
   for (const ch of ml.chapters) {
     ctx.textAlign = 'left';
@@ -1987,7 +1987,7 @@ function drawMap(ctx, S, L, now) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = `900 26px ${FONT}`;
-  inkText(ctx, t('map.title'), L.W / 2, ml.headH / 2 + 2, TOON.orange.main, 5);
+  inkText(ctx, tr('map.title'), L.W / 2, ml.headH / 2 + 2, TOON.orange.main, 5);
   star(ctx, 30, ml.headH / 2 + 2, 13, true);
   ctx.textAlign = 'left';
   ctx.font = `900 16px ${FONT}`;
@@ -2131,7 +2131,7 @@ export function draw(ctx, S, L, now) {
   drawFuses(ctx, S, L, now);
   drawBoosters(ctx, S, L, now);
   if (S.settingsOpen && !S.recording) drawSettings(ctx, S, L);
-  if (S.cutMode) hintPill(ctx, L, t('cut'), L.by - CFG.boardFrame);
+  if (S.cutMode) hintPill(ctx, L, tr('cut'), L.by - CFG.boardFrame);
 
   if (S.caption && now >= S.caption.from && now < S.caption.to) drawCaption(ctx, L, S.caption, now);
 

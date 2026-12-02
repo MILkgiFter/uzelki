@@ -1,6 +1,6 @@
 // Ввод, состояние, игровой цикл.
 import { CFG } from './config.js';
-import { t, getLang } from './i18n.js';
+import { t as tr, getLang } from './i18n.js';
 import { buildCrossings } from './level.js';
 import { generateUntangle, tangleMap, applyMove, canMoveTo, crossingPoints, isGrabbable, blockersAbove, boardOf, lockLeft } from './untangle.js';
 import { createBank, cloneBank, reserve, arriveSpool, arriveBuffer, advance, canPlace, bankDone } from './spools.js';
@@ -50,7 +50,7 @@ function ensure3D() {
       resize();
     })
     .catch(() => {
-      if (S) toast(t('toast.3dFail'));
+      if (S) toast(tr('toast.3dFail'));
       setStyle('lit');
     })
     .finally(() => (threeLoading = false));
@@ -325,7 +325,7 @@ function tryGrab(x, y) {
     S.shakes.set(rope.id, now);
     S.lockShake = { id: best.id, end: best.end, at: now };
     feedback(settings, 'blocked');
-    toast(t('toast.lock', { n: left }));
+    toast(tr('toast.lock', { n: left }));
     return true;
   }
   // под другой верёвкой — не взять: сначала ту, что сверху
@@ -336,7 +336,7 @@ function tryGrab(x, y) {
     feedback(settings, 'blocked');
     if (!S.toldBlocked) {
       S.toldBlocked = true;
-      toast(t('toast.topFirst'));
+      toast(tr('toast.topFirst'));
     }
     return true;
   }
@@ -441,7 +441,7 @@ function useBooster(key) {
   }
   if (!(inv[key] > 0) && !S.lost) {
     openShop();
-    toast(t('toast.boostersOut'));
+    toast(tr('toast.boostersOut'));
     return false;
   }
   if (!boosterEnabled(key)) {
@@ -558,7 +558,7 @@ function deliver(productId) {
   saveInventory(localStorage, inv);
   if (g.noAds) setNoAds(localStorage);
   if (S) {
-    toast(t('toast.purchased'));
+    toast(tr('toast.purchased'));
     feedback(settings, 'coin');
     refreshShop();
   }
@@ -570,7 +570,7 @@ async function rewarded() {
   S.busy = true;
   const ok = await showRewarded();
   S.busy = false;
-  if (!ok) toast(t('toast.adFail'));
+  if (!ok) toast(tr('toast.adFail'));
   return ok;
 }
 
@@ -632,7 +632,7 @@ async function onShopTap(x, y) {
   if (row.kind === 'booster') {
     const left = buyBoosterWithCoins(player.coins, inv, row.key);
     if (left === null) {
-      toast(t('toast.noCoins'));
+      toast(tr('toast.noCoins'));
       feedback(settings, 'denied');
       return;
     }
@@ -642,7 +642,7 @@ async function onShopTap(x, y) {
     feedback(settings, 'coin');
   } else if (row.kind === 'coinAd') {
     if (S.shop.coinAdsLeft <= 0) {
-      toast(t('toast.adsDone'));
+      toast(tr('toast.adsDone'));
       return;
     }
     if (!(await rewarded())) return;
@@ -656,7 +656,7 @@ async function onShopTap(x, y) {
     await buy(row.id);
   } else if (row.kind === 'restore') {
     await restore();
-    toast(t('toast.restored'));
+    toast(tr('toast.restored'));
   }
   refreshShop();
 }
@@ -704,7 +704,7 @@ function onTap(x, y) {
     } else if (b.key === 'adMoves') adContinue();
     else if (!(inv[b.key] > 0)) {
       openShop();
-      toast(t('toast.boostersOut'));
+      toast(tr('toast.boostersOut'));
     } else useBooster(b.key);
     return;
   }
@@ -924,6 +924,9 @@ function render(now) {
     if (S.gl) renderGL(S, L, now);
   }
   S.mapView = map ? { ...mapInfo(), scroll: map.scroll } : null;
+  // страховка: если прошлый кадр упал посреди рисования, сдвиг и прозрачность не «прилипают»
+  ctx.setTransform(canvas.width / L.W, 0, 0, canvas.height / L.H, 0, 0);
+  ctx.globalAlpha = 1;
   draw(ctx, S, L, now);
 }
 
