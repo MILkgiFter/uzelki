@@ -23,6 +23,10 @@ function frameSink() {
             fs.mkdirSync(dir, { recursive: true });
           } else if (name === 'done') {
             fs.writeFileSync(path.join(dir, 'done.json'), Buffer.concat(chunks));
+          } else if (/^icon-[a-z]+$/.test(name)) {
+            // кадр для иконки приложения (icon.html) → assets/icon/<name>.png
+            fs.mkdirSync('assets/icon', { recursive: true });
+            fs.writeFileSync(path.join('assets/icon', name + '.png'), Buffer.concat(chunks));
           } else if (/^\d+$/.test(name)) {
             fs.writeFileSync(path.join(dir, name.padStart(5, '0') + '.jpg'), Buffer.concat(chunks));
           } else {
@@ -39,4 +43,6 @@ function frameSink() {
 export default defineConfig({
   base: './', // относительные пути — сборка работает и на GitHub Pages (/uzelki/), и в Capacitor
   plugins: [frameSink()],
+  // кадры ролика и картинки иконки пишутся в проект — не перезагружать из-за них страницу
+  server: { watch: { ignored: ['**/video/**', '**/assets/icon/*.png'] } },
 });

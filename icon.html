@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Узелки — иконка из 3D</title>
+    <style>
+      body { margin: 0; background: #ddd; font: 14px system-ui, sans-serif; }
+      canvas { display: block; width: 512px; height: 512px; }
+      p { margin: 8px; }
+    </style>
+  </head>
+  <body>
+    <!-- Инструмент разработки: рисует иконку настоящим 3D-движком игры и сохраняет PNG в assets/icon/
+         (через приёмник кадров в vite.config.js). Открыть: /icon.html, дождаться «ICON: готово». -->
+    <canvas id="c"></canvas>
+    <p id="status">рисую…</p>
+    <script type="module">
+      import { CFG } from '/src/config.js';
+      import { buildCrossings } from '/src/level.js';
+      import * as T from '/src/three3d.js';
+
+      const SIZE = 1024;
+      const canvas = document.getElementById('c');
+      T.init3D(canvas, { preserve: true });
+      T.resize3D(canvas, SIZE, SIZE, 1);
+
+      // 3×3: красная и синяя верёвки крест-накрест через центр, синяя сверху — как на доске
+      const N = 3;
+      function scene(n, boardK) {
+        const level = {
+          n, cols: N, rows: N,
+          ropes: [
+            { id: 0, pts: [[0, 0], [N - 1, N - 1]], sags: [0.05], z: 0, color: 0 },
+            { id: 1, pts: [[0, N - 1], [N - 1, 0]], sags: [-0.05], z: 1, color: 1 },
+          ],
+        };
+        const cell = (SIZE * boardK) / N;
+        const bx = (SIZE - cell * N) / 2;
+        const by = bx;
+        const L = {
+          W: SIZE, H: SIZE, cell, bx, by, bw: cell * N, bh: cell * N,
+          ropeW: cell * CFG.ropeWidthK,
+          peg: (c, r) => [bx + (c + 0.5) * cell, by + (r + 0.5) * cell],
+        };
+        const S = {
+          level, removed: new Set(), shakes: new Map(), highlights: new Map(), waiting: new Set(),
+          flyers: [], drag: null, crossings: buildCrossings(level.ropes), boardStamp: n,
+        };
+        return { S, L };
+      }
+
+      async function shot(name, boardK) {
+        const { S, L } = scene(name.length, boardK);
+        T.rebuild3D();
+        for (let i = 0; i < 3; i++) T.render3D(S, L, performance.now());
+        const blob = await new Promise((r) => canvas.toBlob(r, 'image/png'));
+        await fetch('/__frames/' + name, { method: 'POST', body: blob });
+      }
+      // полная (магазин, старые Android) и для adaptive-иконки (главное в центральных 66%)
+      await shot('icon-full', 0.98);
+      await shot('icon-adaptive', 0.58);
+      document.getElementById('status').textContent = 'ICON: готово';
+      document.title = 'ICON: готово';
+    </script>
+  </body>
+</html>
