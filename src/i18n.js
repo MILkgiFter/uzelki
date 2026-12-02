@@ -1,0 +1,234 @@
+// Тексты игры на русском и английском. Язык — из системы (ru/uk/be/kk → русский, иначе английский),
+// в разработке можно задать ?lang=en. t('ключ', { n }) подставляет {n}; tn('ключ', n) — с формой слова по числу.
+
+const RU = {
+  'toast.3dFail': '3D пока недоступно — библиотека не загружена',
+  'toast.lock': 'Замок: распутай ещё {n} {rope}',
+  'toast.topFirst': 'Сначала сними верёвку, которая сверху',
+  'toast.boostersOut': 'Бустеры закончились — купи за монеты',
+  'toast.purchased': 'Покупка получена',
+  'toast.adFail': 'Реклама не загрузилась, попробуй позже',
+  'toast.noCoins': 'Не хватает монет',
+  'toast.adsDone': 'На сегодня всё, приходи завтра',
+  'toast.restored': 'Покупки проверены',
+  'rope': ['верёвку', 'верёвки', 'верёвок'],
+  'day': ['день', 'дня', 'дней'],
+  'booster.undo': 'Отмена',
+  'booster.slot': '+1 место',
+  'booster.scissors': 'Ножницы',
+  'win.title': 'Распутано!',
+  'win.daily': 'Испытание дня пройдено',
+  'win.level': 'Уровень {n} пройден',
+  'win.claimX': 'Забрать ×{n}',
+  'win.claim': 'Забрать',
+  'win.next': 'Дальше',
+  'lose.fuse': 'Бабах!',
+  'lose.moves': 'Ходы закончились',
+  'lose.fuseSub': 'Фитиль догорел — отмени ход',
+  'lose.movesSub': 'Возьми ещё ходов или начни заново',
+  'lose.adMoves': '+{n} ходов бесплатно',
+  'lose.restart': 'Начать заново',
+  'lose.undo': 'Отменить ход',
+  'lose.slot': '+1 место в буфере',
+  'shop.title': 'Магазин',
+  'shop.boosters': 'Бустеры',
+  'shop.free': 'Бесплатно',
+  'shop.buy': 'Покупки',
+  'shop.restore': 'Восстановить покупки',
+  'shop.undo': 'Отмена хода',
+  'shop.slot': '+1 место в буфере',
+  'shop.scissors': 'Ножницы',
+  'shop.have': 'У тебя: {n}',
+  'shop.coinAd': '+{n} монет',
+  'shop.left': 'Осталось сегодня: {n}',
+  'shop.watch': 'Смотреть',
+  'shop.owned': 'Куплено',
+  'ad.title': 'Реклама',
+  'ad.dev': 'тестовая — только в режиме разработки',
+  'tutorial': 'Перетащи конец верёвки на свободную лунку',
+  'hud.daily': 'Испытание дня',
+  'hud.level': 'Уровень {n}',
+  'hud.moves': 'ХОДЫ',
+  'hud.next': 'ДАЛЬШЕ',
+  'set.sound': 'Звуки',
+  'set.music': 'Музыка',
+  'set.vibro': 'Вибрация',
+  'banner.hard': 'СЛОЖНЫЙ УРОВЕНЬ',
+  'banner.hardSub': 'Ходов впритык · награда ×2',
+  'banner.big': 'БОЛЬШОЙ УРОВЕНЬ',
+  'banner.bigSub': 'Много верёвок · награда ×2',
+  'intro.new': 'НОВОЕ!',
+  'intro.ok': 'Понятно',
+  'intro.stones.title': 'Камни',
+  'intro.stones.text': 'На камень кольцо не поставить, и верёвку через камень не протянуть.',
+  'intro.locks.title': 'Замок',
+  'intro.locks.text': 'Кольцо с замком не сдвинуть, пока не распутаешь столько верёвок, сколько написано на замке.',
+  'intro.colorHoles.title': 'Цветные лунки',
+  'intro.colorHoles.text': 'В цветную лунку можно поставить только кольцо того же цвета.',
+  'intro.fuses.title': 'Бомба',
+  'intro.fuses.text': 'Верёвку с бомбой надо распутать, пока не догорел фитиль. Цифра — сколько ходов осталось.',
+  'map.title': 'Уровни',
+  'map.daily': 'Испытание дня',
+  'map.streak': 'Серия: {n} {day} подряд',
+  'map.streak0': 'Награда растёт с серией',
+  'map.dailyNew': 'Новый узел каждый день',
+  'map.done': 'Пройдено ✓',
+  'map.play': 'Играть',
+  'chapter': 'Глава {n}',
+  'chapter.0': 'Первые узлы',
+  'chapter.1': 'Камни и замки',
+  'chapter.2': 'Бомбы и фигуры',
+  'chapter.3': 'Цветные лунки',
+  'chapter.4': 'Большие узлы',
+  'chapter.5': 'Мастер узлов',
+  'cut': 'Выбери верёвку, чтобы разрезать',
+  'splash.loading': 'Загрузка…',
+  'demo.hook': 'Сможешь распутать?',
+  'product.starter_pack.title': 'Стартовый набор',
+  'product.starter_pack.desc': 'Без рекламы + 500 монет + бустеры',
+  'product.no_ads.title': 'Без рекламы',
+  'product.no_ads.desc': 'Навсегда, между уровнями',
+  'product.coins_small.title': 'Горсть монет',
+  'product.coins_small.desc': '600 монет',
+  'product.coins_big.title': 'Мешок монет',
+  'product.coins_big.desc': '3 500 монет',
+  'product.coins_huge.title': 'Сундук монет',
+  'product.coins_huge.desc': '9 000 монет',
+};
+
+const EN = {
+  'toast.3dFail': '3D is unavailable — the library failed to load',
+  'toast.lock': 'Lock: untangle {n} more {rope}',
+  'toast.topFirst': 'Take the rope on top first',
+  'toast.boostersOut': 'Out of boosters — buy more with coins',
+  'toast.purchased': 'Purchase received',
+  'toast.adFail': 'The ad failed to load, try again later',
+  'toast.noCoins': 'Not enough coins',
+  'toast.adsDone': "That's all for today, come back tomorrow",
+  'toast.restored': 'Purchases restored',
+  'rope': ['rope', 'ropes'],
+  'day': ['day', 'days'],
+  'booster.undo': 'Undo',
+  'booster.slot': '+1 Slot',
+  'booster.scissors': 'Scissors',
+  'win.title': 'Untangled!',
+  'win.daily': 'Daily challenge complete',
+  'win.level': 'Level {n} complete',
+  'win.claimX': 'Claim ×{n}',
+  'win.claim': 'Claim',
+  'win.next': 'Next',
+  'lose.fuse': 'Boom!',
+  'lose.moves': 'Out of moves',
+  'lose.fuseSub': 'The fuse burned out — undo a move',
+  'lose.movesSub': 'Get more moves or start over',
+  'lose.adMoves': '+{n} free moves',
+  'lose.restart': 'Start over',
+  'lose.undo': 'Undo move',
+  'lose.slot': '+1 buffer slot',
+  'shop.title': 'Shop',
+  'shop.boosters': 'Boosters',
+  'shop.free': 'Free',
+  'shop.buy': 'Purchases',
+  'shop.restore': 'Restore purchases',
+  'shop.undo': 'Undo move',
+  'shop.slot': '+1 buffer slot',
+  'shop.scissors': 'Scissors',
+  'shop.have': 'You have: {n}',
+  'shop.coinAd': '+{n} coins',
+  'shop.left': 'Left today: {n}',
+  'shop.watch': 'Watch',
+  'shop.owned': 'Owned',
+  'ad.title': 'Ad',
+  'ad.dev': 'test ad — dev mode only',
+  'tutorial': 'Drag a rope end to a free hole',
+  'hud.daily': 'Daily Challenge',
+  'hud.level': 'Level {n}',
+  'hud.moves': 'MOVES',
+  'hud.next': 'NEXT',
+  'set.sound': 'Sounds',
+  'set.music': 'Music',
+  'set.vibro': 'Vibration',
+  'banner.hard': 'HARD LEVEL',
+  'banner.hardSub': 'Tight moves · reward ×2',
+  'banner.big': 'BIG LEVEL',
+  'banner.bigSub': 'Lots of ropes · reward ×2',
+  'intro.new': 'NEW!',
+  'intro.ok': 'Got it',
+  'intro.stones.title': 'Stones',
+  'intro.stones.text': "You can't put a ring on a stone, and a rope can't pass over it.",
+  'intro.locks.title': 'Lock',
+  'intro.locks.text': "A locked ring can't move until you untangle as many ropes as the lock shows.",
+  'intro.colorHoles.title': 'Color holes',
+  'intro.colorHoles.text': 'A colored hole only takes a ring of the same color.',
+  'intro.fuses.title': 'Bomb',
+  'intro.fuses.text': 'Untangle the rope with a bomb before the fuse burns out. The number shows the moves left.',
+  'map.title': 'Levels',
+  'map.daily': 'Daily Challenge',
+  'map.streak': 'Streak: {n} {day} in a row',
+  'map.streak0': 'Rewards grow with your streak',
+  'map.dailyNew': 'A new knot every day',
+  'map.done': 'Done ✓',
+  'map.play': 'Play',
+  'chapter': 'Chapter {n}',
+  'chapter.0': 'First Knots',
+  'chapter.1': 'Stones & Locks',
+  'chapter.2': 'Bombs & Shapes',
+  'chapter.3': 'Color Holes',
+  'chapter.4': 'Big Knots',
+  'chapter.5': 'Knot Master',
+  'cut': 'Pick a rope to cut',
+  'splash.loading': 'Loading…',
+  'demo.hook': 'Can you untangle it?',
+  'product.starter_pack.title': 'Starter Pack',
+  'product.starter_pack.desc': 'No ads + 500 coins + boosters',
+  'product.no_ads.title': 'No Ads',
+  'product.no_ads.desc': 'Forever, between levels',
+  'product.coins_small.title': 'Handful of Coins',
+  'product.coins_small.desc': '600 coins',
+  'product.coins_big.title': 'Bag of Coins',
+  'product.coins_big.desc': '3,500 coins',
+  'product.coins_huge.title': 'Chest of Coins',
+  'product.coins_huge.desc': '9,000 coins',
+};
+
+const DICT = { ru: RU, en: EN };
+
+export function detectLang(nav = typeof navigator !== 'undefined' ? navigator : null, search = typeof location !== 'undefined' ? location.search : '') {
+  const q = new URLSearchParams(search).get('lang');
+  if (q && DICT[q]) return q;
+  const l = ((nav && (nav.language || (nav.languages && nav.languages[0]))) || 'ru').toLowerCase();
+  return /^(ru|uk|be|kk)/.test(l) ? 'ru' : 'en';
+}
+
+let lang = detectLang();
+export const getLang = () => lang;
+export function setLang(l) {
+  if (DICT[l]) lang = l;
+}
+
+// Форма слова по числу: ru — [1, 2–4, 5+], en — [1, остальное]
+export function plural(forms, n, l = lang) {
+  if (!Array.isArray(forms)) return forms;
+  if (l === 'ru') {
+    const m10 = n % 10;
+    const m100 = n % 100;
+    if (m10 === 1 && m100 !== 11) return forms[0];
+    if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return forms[1];
+    return forms[2];
+  }
+  return n === 1 ? forms[0] : forms[1];
+}
+
+export function t(key, vars = {}) {
+  let s = DICT[lang][key] ?? RU[key] ?? key;
+  if (Array.isArray(s)) s = plural(s, vars.n ?? 0);
+  return s.replace(/\{(\w+)\}/g, (m, k) => {
+    if (k in vars) return String(vars[k]);
+    // {rope}, {day} — слово в нужной форме для числа n
+    const forms = DICT[lang][k] ?? RU[k];
+    return forms ? plural(forms, vars.n ?? 0) : m;
+  });
+}
+
+// Все ключи обоих языков (для теста: ничего не забыли перевести)
+export const i18nKeys = () => ({ ru: Object.keys(RU), en: Object.keys(EN) });

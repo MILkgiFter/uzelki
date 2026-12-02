@@ -1,6 +1,7 @@
 // Прогресс игрока: звёзды за уровни, самый дальний уровень, ежедневное испытание и серия дней.
 // Чистая логика, хранилище передаётся снаружи (localStorage или заглушка в тестах).
 import { CFG } from './config.js';
+import { t } from './i18n.js';
 
 const P = () => CFG.progress;
 
@@ -60,8 +61,8 @@ export function chapterOf(n) {
 }
 
 export function chapterTitle(i) {
-  const names = P().chapterNames;
-  return 'Глава ' + (i + 1) + (names[i] ? ' · ' + names[i] : '');
+  const name = i < P().chapterCount ? t('chapter.' + i) : '';
+  return t('chapter', { n: i + 1 }) + (name ? ' · ' + name : '');
 }
 
 // ---------- Ежедневное испытание ----------

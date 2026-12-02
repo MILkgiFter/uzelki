@@ -139,11 +139,11 @@ export const CFG = {
 
   // Покупки за реальные деньги (Google Play). Цены задаются в консоли стора.
   products: [
-    { id: 'starter_pack', type: 'non', title: 'Стартовый набор', desc: 'Без рекламы + 500 монет + бустеры', grant: { noAds: true, coins: 500, undo: 5, slot: 5, scissors: 5 } },
-    { id: 'no_ads', type: 'non', title: 'Без рекламы', desc: 'Навсегда, между уровнями', grant: { noAds: true } },
-    { id: 'coins_small', type: 'cons', title: 'Горсть монет', desc: '600 монет', grant: { coins: 600 } },
-    { id: 'coins_big', type: 'cons', title: 'Мешок монет', desc: '3 500 монет', grant: { coins: 3500 } },
-    { id: 'coins_huge', type: 'cons', title: 'Сундук монет', desc: '9 000 монет', grant: { coins: 9000 } },
+    { id: 'starter_pack', type: 'non', grant: { noAds: true, coins: 500, undo: 5, slot: 5, scissors: 5 } },
+    { id: 'no_ads', type: 'non', grant: { noAds: true } },
+    { id: 'coins_small', type: 'cons', grant: { coins: 600 } },
+    { id: 'coins_big', type: 'cons', grant: { coins: 3500 } },
+    { id: 'coins_huge', type: 'cons', grant: { coins: 9000 } },
   ],
 
   // Сложность = доля проигрышей при случайных тапах. Человек играет лучше случайного.
@@ -209,7 +209,7 @@ export const CFG = {
     dailyKey: 'uzelki.daily',
     twoStarExtra: 2, // 2 звезды — если ходов ушло не больше, чем в решении + столько
     chapterSize: 20,
-    chapterNames: ['Первые узлы', 'Камни и замки', 'Бомбы и фигуры', 'Цветные лунки', 'Большие узлы', 'Мастер узлов'],
+    chapterCount: 6, // у первых глав есть названия (i18n: chapter.0…5)
     dailyBase: 100, // награда за испытание дня
     dailyPerDay: 20, // + за каждый день серии
     dailyMaxBonusDays: 6,
@@ -235,19 +235,15 @@ export const CFG = {
   mechanics: {
     stones: {
       from: 12, share: 0.6, min: 2, max: 4, growEvery: 12, // камни в лунках — туда ставить нельзя
-      intro: { title: 'Камни', text: 'На камень кольцо не поставить, и верёвку через камень не протянуть.' },
     },
     locks: {
       from: 18, share: 0.5, max: 3, growEvery: 14, maxN: 3, // замок на кольце: откроется, когда распутаешь N верёвок
-      intro: { title: 'Замок', text: 'Кольцо с замком не сдвинуть, пока не распутаешь столько верёвок, сколько написано на замке.' },
     },
     colorHoles: {
       from: 30, share: 0.5, min: 3, max: 5, growEvery: 20, // цветная лунка: только кольцо своего цвета
-      intro: { title: 'Цветные лунки', text: 'В цветную лунку можно поставить только кольцо того же цвета.' },
     },
     fuses: {
       from: 23, every: 2, max: 2, growEvery: 20, slack: 1, // бомба: распутать верёвку за N ходов (каждый второй уровень)
-      intro: { title: 'Бомба', text: 'Верёвку с бомбой надо распутать, пока не догорел фитиль. Цифра — сколько ходов осталось.' },
     },
   },
 

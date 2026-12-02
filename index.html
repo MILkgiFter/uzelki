@@ -123,10 +123,21 @@
           <path d="M198 72 A19 19 0 0 1 208 64" fill="none" stroke="#FFF" stroke-width="3.5" stroke-linecap="round" />
         </svg>
         <div class="bar"><div class="fill" id="splash-fill"></div></div>
-        <div class="loading">Загрузка…</div>
+        <div class="loading" id="splash-loading">Загрузка…</div>
       </div>
     </div>
 
+    <script>
+      // язык заставки — сразу, до загрузки игры (полный перевод — src/i18n.js)
+      (function () {
+        var q = new URLSearchParams(location.search).get('lang');
+        var l = (q || navigator.language || 'ru').toLowerCase();
+        if (!/^(ru|uk|be|kk)/.test(l)) {
+          document.documentElement.lang = 'en';
+          document.getElementById('splash-loading').textContent = 'Loading…';
+        }
+      })();
+    </script>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

@@ -1,6 +1,7 @@
 // Запись ролика: /?demo&level=7 — игра сама проходит уровень, каждый кадр уходит на dev-сервер
 // (vite.config.js → video/frames/), потом ffmpeg собирает mp4 (npm run video).
 import { CFG } from './config.js';
+import { t } from './i18n.js';
 import { silence } from './sound.js';
 
 export async function runDemo(api) {
@@ -68,7 +69,7 @@ export async function runDemo(api) {
   document.title = 'DEMO: запись…';
 
   api.advance(1000 / fps, fps);
-  S.caption = { text: 'Сможешь распутать?', from: api.now(), to: api.now() + 2200, size: 28 };
+  S.caption = { text: t('demo.hook'), from: api.now(), to: api.now() + 2200, size: 28 };
   await wait(1000);
 
   for (const m of S.level.solution) {

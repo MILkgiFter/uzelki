@@ -53,3 +53,20 @@ describe('испытание дня', () => {
     expect(JSON.stringify(la.ropes.map((r) => r.pts))).not.toBe(JSON.stringify(lb.ropes.map((r) => r.pts)));
   });
 });
+
+describe('переводы', () => {
+  it('у английского те же ключи, что у русского, и формы слов по числу', async () => {
+    const { i18nKeys, setLang, t } = await import('../src/i18n.js');
+    const { ru, en } = i18nKeys();
+    expect(en.filter((k) => !ru.includes(k))).toEqual([]);
+    expect(ru.filter((k) => !en.includes(k))).toEqual([]);
+    setLang('ru');
+    expect(t('toast.lock', { n: 1 })).toBe('Замок: распутай ещё 1 верёвку');
+    expect(t('toast.lock', { n: 3 })).toBe('Замок: распутай ещё 3 верёвки');
+    expect(t('map.streak', { n: 5 })).toBe('Серия: 5 дней подряд');
+    setLang('en');
+    expect(t('toast.lock', { n: 1 })).toBe('Lock: untangle 1 more rope');
+    expect(t('map.streak', { n: 2 })).toBe('Streak: 2 days in a row');
+    setLang('ru');
+  });
+});

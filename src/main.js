@@ -1,5 +1,6 @@
 // Ввод, состояние, игровой цикл.
 import { CFG } from './config.js';
+import { t, getLang } from './i18n.js';
 import { buildCrossings } from './level.js';
 import { generateUntangle, tangleMap, applyMove, canMoveTo, crossingPoints, isGrabbable, blockersAbove, boardOf, lockLeft } from './untangle.js';
 import { createBank, cloneBank, reserve, arriveSpool, arriveBuffer, advance, canPlace, bankDone } from './spools.js';
@@ -49,7 +50,7 @@ function ensure3D() {
       resize();
     })
     .catch(() => {
-      if (S) toast('3D пока недоступно — библиотека не загружена');
+      if (S) toast(t('toast.3dFail'));
       setStyle('lit');
     })
     .finally(() => (threeLoading = false));
@@ -112,15 +113,6 @@ function mapTap(x, y) {
       return;
     }
   }
-}
-
-// 1 верёвку, 2 верёвки, 5 верёвок
-function plural(n, one, few, many) {
-  const m10 = n % 10;
-  const m100 = n % 100;
-  if (m10 === 1 && m100 !== 11) return one;
-  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
-  return many;
 }
 
 // Карточка «Новое!»: первая встреча с механикой — один раз, потом запоминаем
@@ -333,7 +325,7 @@ function tryGrab(x, y) {
     S.shakes.set(rope.id, now);
     S.lockShake = { id: best.id, end: best.end, at: now };
     feedback(settings, 'blocked');
-    toast('Замок: распутай ещё ' + left + ' ' + plural(left, 'верёвку', 'верёвки', 'верёвок'));
+    toast(t('toast.lock', { n: left }));
     return true;
   }
   // под другой верёвкой — не взять: сначала ту, что сверху
@@ -344,7 +336,7 @@ function tryGrab(x, y) {
     feedback(settings, 'blocked');
     if (!S.toldBlocked) {
       S.toldBlocked = true;
-      toast('Сначала сними верёвку, которая сверху');
+      toast(t('toast.topFirst'));
     }
     return true;
   }
@@ -449,7 +441,7 @@ function useBooster(key) {
   }
   if (!(inv[key] > 0) && !S.lost) {
     openShop();
-    toast('Бустеры закончились — купи за монеты');
+    toast(t('toast.boostersOut'));
     return false;
   }
   if (!boosterEnabled(key)) {
@@ -566,7 +558,7 @@ function deliver(productId) {
   saveInventory(localStorage, inv);
   if (g.noAds) setNoAds(localStorage);
   if (S) {
-    toast('Покупка получена');
+    toast(t('toast.purchased'));
     feedback(settings, 'coin');
     refreshShop();
   }
@@ -578,7 +570,7 @@ async function rewarded() {
   S.busy = true;
   const ok = await showRewarded();
   S.busy = false;
-  if (!ok) toast('Реклама не загрузилась, попробуй позже');
+  if (!ok) toast(t('toast.adFail'));
   return ok;
 }
 
@@ -640,7 +632,7 @@ async function onShopTap(x, y) {
   if (row.kind === 'booster') {
     const left = buyBoosterWithCoins(player.coins, inv, row.key);
     if (left === null) {
-      toast('Не хватает монет');
+      toast(t('toast.noCoins'));
       feedback(settings, 'denied');
       return;
     }
@@ -650,7 +642,7 @@ async function onShopTap(x, y) {
     feedback(settings, 'coin');
   } else if (row.kind === 'coinAd') {
     if (S.shop.coinAdsLeft <= 0) {
-      toast('На сегодня всё, приходи завтра');
+      toast(t('toast.adsDone'));
       return;
     }
     if (!(await rewarded())) return;
@@ -664,7 +656,7 @@ async function onShopTap(x, y) {
     await buy(row.id);
   } else if (row.kind === 'restore') {
     await restore();
-    toast('Покупки проверены');
+    toast(t('toast.restored'));
   }
   refreshShop();
 }
@@ -712,7 +704,7 @@ function onTap(x, y) {
     } else if (b.key === 'adMoves') adContinue();
     else if (!(inv[b.key] > 0)) {
       openShop();
-      toast('Бустеры закончились — купи за монеты');
+      toast(t('toast.boostersOut'));
     } else useBooster(b.key);
     return;
   }
