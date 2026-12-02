@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { generateUntangle, tangleMap, freeRopes, applyMove, canMoveTo, ropesTangled, ropesFoul, occupied, crossingPoints, isGrabbable, overStone } from '../src/untangle.js';
+import { generateUntangle, tangleMap, freeRopes, applyMove, canMoveTo, ropesTangled, ropesFoul, occupied, crossingPoints, isGrabbable, overStone, lockLeft } from '../src/untangle.js';
 
 const clone = (level) => level.ropes.map((r) => ({ ...r, pts: r.pts.map((q) => q.slice()), sags: r.sags.slice() }));
 
@@ -111,5 +111,28 @@ describe('камни', () => {
     for (const m of l.solution) expect(st.has(m.to[0] + ',' + m.to[1]), 'ход на камень').toBe(false);
     const r = l.ropes[0];
     expect(canMoveTo(l.ropes, r, 0, l.stones[0], l.cols, l.rows, st)).toBe(false);
+  });
+});
+
+describe('замки', () => {
+  it('есть с 18-го уровня, и решение не трогает закрытый замок', () => {
+    expect(generateUntangle(15).locks.length).toBe(0);
+    for (const n of [18, 25, 33, 47, 60]) {
+      const l = generateUntangle(n);
+      expect(l.locks.length, 'уровень ' + n).toBeGreaterThanOrEqual(1);
+      let ropes = l.ropes.map((r) => ({ ...r, pts: r.pts.map((q) => q.slice()) }));
+      const total = ropes.length;
+      let z = 100;
+      for (const m of l.solution) {
+        expect(lockLeft(l.locks, m.id, m.end, total - ropes.length), 'замок закрыт, уровень ' + n).toBe(0);
+        applyMove(ropes, m, z++);
+        for (;;) {
+          const free = new Set(freeRopes(ropes));
+          if (!free.size) break;
+          ropes = ropes.filter((r) => !free.has(r.id));
+        }
+      }
+      expect(ropes.length, 'доска пустая, уровень ' + n).toBe(0);
+    }
   });
 });

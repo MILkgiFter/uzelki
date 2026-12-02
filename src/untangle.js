@@ -38,6 +38,13 @@ export function overStone(rope, stones) {
   return false;
 }
 
+// Замок на конце верёвки (механика «Замок»): сколько ещё верёвок надо распутать, чтобы он открылся.
+// locks — [{ id, end, n }], removed — сколько верёвок уже снято с доски
+export function lockLeft(locks, id, end, removed) {
+  const l = (locks || []).find((k) => k.id === id && k.end === end);
+  return l ? Math.max(0, l.n - removed) : 0;
+}
+
 // Точки пересечений между верёвками на доске (в клетках) — чтобы показать игроку узлы
 export function crossingPoints(ropes) {
   const out = [];
@@ -153,7 +160,10 @@ export function untangleParams(n) {
   // камни: с уровня M.from, больше на больших досках
   const M = CFG.mechanics.stones;
   const stones = n >= M.from ? Math.min(M.max, M.min + Math.floor((n - M.from) / M.growEvery), Math.floor((cols * rows - ropes * 2) / 4)) : 0;
-  return { ...base, cols, rows, scramble, slack, stones };
+  // замки: с уровня K.from, по одному-три
+  const K = CFG.mechanics.locks;
+  const locks = n >= K.from ? Math.min(K.max, 1 + Math.floor((n - K.from) / K.growEvery)) : 0;
+  return { ...base, cols, rows, scramble, slack, stones, locks };
 }
 
 function shuffle(rng, arr) {
@@ -169,6 +179,13 @@ function allHoles(p) {
   const h = [];
   for (let c = 0; c < p.cols; c++) for (let r = 0; r < p.rows; r++) if (!p.stoneKeys || !p.stoneKeys.has(key([c, r]))) h.push([c, r]);
   return h;
+}
+
+// Замки вешаем на концы разных верёвок; число на замке — сколько верёвок распутать до него
+function pickLocks(rng, ropes, p) {
+  const K = CFG.mechanics.locks;
+  const pool = shuffle(rng, ropes.slice()).slice(0, p.locks);
+  return pool.map((r) => ({ id: r.id, end: rng() < 0.5 ? 0 : 1, n: 1 + Math.floor(rng() * Math.min(K.maxN, Math.max(1, ropes.length - 2))) }));
 }
 
 // Камни ставим в случайные лунки, не два рядом (иначе кусок доски «мёртвый»)
@@ -258,8 +275,9 @@ function scramble(rng, ropes, p) {
 
 // Решатель по настоящим правилам: берём только верхние верёвки, ставим так, чтобы
 // запутанных стало как можно меньше; распутанные снимаются. Возвращает ходы или null.
-export function greedySolve(ropes0, cols, rows, maxSteps = 40, stones = null) {
+export function greedySolve(ropes0, cols, rows, maxSteps = 40, stones = null, locks = null) {
   let ropes = ropes0.map((r) => ({ ...r, pts: r.pts.map((q) => q.slice()), sags: (r.sags || []).slice() }));
+  const total = ropes.length;
   let z = Math.max(0, ...ropes.map((r) => r.z)) + 1;
   const moves = [];
   const holes = [];
@@ -286,6 +304,7 @@ export function greedySolve(ropes0, cols, rows, maxSteps = 40, stones = null) {
     for (const rope of ropes) {
       if (!isGrabbable(ropes, rope)) continue;
       for (const end of [0, 1]) {
+        if (lockLeft(locks, rope.id, end, total - ropes.length) > 0) continue;
         const from = rope.pts[end];
         const oldZ = rope.z;
         for (const q of holes) {
@@ -330,7 +349,8 @@ export function generateUntangle(n) {
     if (freeRopes(ropes).length > 0 || history.length === 0) continue;
     // решение по настоящим правилам (брать можно только верхние верёвки)
     for (const r of ropes) touch(r);
-    const solution = greedySolve(ropes, p.cols, p.rows, 40, p.stoneKeys);
+    const locks = p.locks ? pickLocks(rng, ropes, p) : [];
+    const solution = greedySolve(ropes, p.cols, p.rows, 40, p.stoneKeys, locks);
     if (!solution || solution.length === 0) continue;
     const queue = paint(rng, ropes, p);
     return {
@@ -340,6 +360,7 @@ export function generateUntangle(n) {
       rows: p.rows,
       ropes,
       stones,
+      locks,
       queue,
       slots: p.slots,
       bufferCap: p.bufferCap,

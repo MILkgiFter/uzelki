@@ -1,7 +1,7 @@
 // Ввод, состояние, игровой цикл.
 import { CFG } from './config.js';
 import { buildCrossings } from './level.js';
-import { generateUntangle, tangleMap, applyMove, canMoveTo, crossingPoints, isGrabbable, blockersAbove, stoneSet } from './untangle.js';
+import { generateUntangle, tangleMap, applyMove, canMoveTo, crossingPoints, isGrabbable, blockersAbove, stoneSet, lockLeft } from './untangle.js';
 import { createBank, cloneBank, reserve, arriveSpool, arriveBuffer, advance, canPlace, bankDone } from './spools.js';
 import { loadInventory, saveInventory, spend } from './boosters.js';
 import { makeFlyer, stepFlyer } from './physics.js';
@@ -68,6 +68,15 @@ let L;
 let manualClock = null;
 let view = null;
 const clock = () => (manualClock ?? performance.now());
+
+// 1 верёвку, 2 верёвки, 5 верёвок
+function plural(n, one, few, many) {
+  const m10 = n % 10;
+  const m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return one;
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
+  return many;
+}
 
 // Карточка «Новое!»: первая встреча с механикой — один раз, потом запоминаем
 const SEEN_KEY = 'uzelki.seen';
@@ -256,8 +265,18 @@ function tryGrab(x, y) {
     });
   }
   if (!best) return false;
-  // под другой верёвкой — не взять: сначала ту, что сверху
   const rope = S.level.ropes.find((r) => r.id === best.id);
+  // замок: кольцо не сдвинуть, пока не распутано нужное число верёвок
+  const left = lockLeft(S.level.locks, best.id, best.end, S.removed.size);
+  if (left > 0) {
+    const now = clock();
+    S.shakes.set(rope.id, now);
+    S.lockShake = { id: best.id, end: best.end, at: now };
+    feedback(settings, 'blocked');
+    toast('Замок: распутай ещё ' + left + ' ' + plural(left, 'верёвку', 'верёвки', 'верёвок'));
+    return true;
+  }
+  // под другой верёвкой — не взять: сначала ту, что сверху
   if (!isGrabbable(boardRopes(), rope)) {
     const now = clock();
     S.shakes.set(rope.id, now);

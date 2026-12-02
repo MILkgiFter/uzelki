@@ -1634,6 +1634,52 @@ function drawSettings(ctx, S, L) {
   }
 }
 
+// ---------- Замки на кольцах ----------
+
+// Навесной замок: золотой корпус с контуром, дужка, число внутри
+function padlock(ctx, x, y, s, n) {
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  // дужка
+  ctx.strokeStyle = C.outline;
+  ctx.lineWidth = s * 0.42;
+  ctx.beginPath();
+  ctx.arc(x, y - s * 0.35, s * 0.42, Math.PI, 0);
+  ctx.stroke();
+  ctx.strokeStyle = '#C9CCD6';
+  ctx.lineWidth = s * 0.2;
+  ctx.beginPath();
+  ctx.arc(x, y - s * 0.35, s * 0.42, Math.PI, 0);
+  ctx.stroke();
+  // корпус
+  toonRect(ctx, x - s * 0.72, y - s * 0.4, s * 1.44, s * 1.1, s * 0.28, TOON.coin, { depth: 0, ink: Math.max(2, s * 0.14), gloss: false });
+  if (n !== undefined) {
+    ctx.font = `900 ${Math.round(s * 0.82)}px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    inkText(ctx, String(n), x, y + s * 0.16, '#FFFFFF', Math.max(2.5, s * 0.22));
+  }
+  ctx.restore();
+}
+
+function drawLocks(ctx, S, L, now) {
+  if (!S.level.locks || !S.level.locks.length) return;
+  const s = Math.max(14, L.cell * 0.3);
+  for (const k of S.level.locks) {
+    if (S.removed.has(k.id)) continue;
+    const left = Math.max(0, k.n - S.removed.size);
+    if (left === 0) continue;
+    const rope = S.level.ropes.find((r) => r.id === k.id);
+    if (S.drag && S.drag.id === k.id) continue;
+    const [px, py] = L.peg(rope.pts[k.end][0], rope.pts[k.end][1]);
+    let [x, y] = S.toScreen(px, py);
+    const sh = S.lockShake && S.lockShake.id === k.id && S.lockShake.end === k.end ? (now - S.lockShake.at) / CFG.shakeMs : 1;
+    if (sh < 1) x += Math.sin(sh * Math.PI * 6) * 4 * (1 - sh);
+    padlock(ctx, x, y - s * 0.1, s, left);
+  }
+}
+
 // ---------- Карточка «Новое!» (первая встреча с механикой) ----------
 
 // Перенос текста по словам в пределах ширины
@@ -1656,6 +1702,7 @@ function mechIcon(ctx, key, x, y, s) {
   ctx.save();
   ctx.lineJoin = 'round';
   ctx.strokeStyle = C.outline;
+  if (key === 'locks') padlock(ctx, x, y + s * 0.1, s * 0.9, 2);
   if (key === 'stones') {
     // булыжник и перечёркнутое кольцо рядом
     ctx.lineWidth = 3;
@@ -1828,6 +1875,7 @@ export function draw(ctx, S, L, now) {
   if (S.knots && !S.won) drawKnots(ctx, S, L, now);
   if (S.tutorial && !S.drag) drawTutorial(ctx, S, L, now);
 
+  drawLocks(ctx, S, L, now);
   drawBoosters(ctx, S, L, now);
   if (S.settingsOpen && !S.recording) drawSettings(ctx, S, L);
   if (S.cutMode) hintPill(ctx, L, 'Выбери верёвку, чтобы разрезать', L.by - CFG.boardFrame);
