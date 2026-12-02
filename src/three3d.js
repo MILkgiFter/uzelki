@@ -71,7 +71,7 @@ function fitCamera(L) {
   const fw = L.bw + 2 * f;
   const fh = L.bh + 2 * f;
   const C = new THREE.Vector3(fx + fw / 2, -(fy + fh / 2), 0);
-  const tilt = (T().tilt * Math.PI) / 180;
+  const tilt = iconMode ? 0 : (T().tilt * Math.PI) / 180; // иконка — строго сверху, ровно
   const corners = [
     [fx, fy],
     [fx + fw, fy],
@@ -430,7 +430,8 @@ function buildLevel(S, L) {
     const pegs = ropePegs(rope, L);
     // у самого гвоздика верёвка уходит вниз, в отверстие шайбы
     const holeR = L.cell * T().puckR * T().holeK * 1.4;
-    for (const n of nodes) {
+    // в иконке не ныряем: крутой спуск даёт «шипы» контура у колец, крупным планом они заметны
+    for (const n of iconMode ? [] : nodes) {
       for (const p of pegs) {
         const d = Math.hypot(n[0] - p[0], n[1] - p[1]);
         if (d < holeR) n[2] = Math.min(n[2], hP + w / 2 - (hP + w * 0.6) * (1 - d / holeR));

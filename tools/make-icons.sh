@@ -28,7 +28,7 @@ compose() {
   [ "$3" = rounded ] && clip='<clipPath id="c"><rect width="1024" height="1024" rx="190"/></clipPath>'
   [ "$3" = circle ] && clip='<clipPath id="c"><circle cx="512" cy="512" r="512"/></clipPath>'
   [ -n "$clip" ] && { open='<g clip-path="url(#c)">'; close='</g>'; }
-  printf '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024"><defs>%s%s</defs>%s%s<g transform="translate(512 520) scale(%s) translate(-512 -512)"><image width="1024" height="1024" xlink:href="%s"/></g>%s</svg>\n' \
+  printf '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024"><defs>%s%s</defs>%s%s<g transform="translate(512 512) scale(%s) translate(-512 -512)"><image width="1024" height="1024" xlink:href="%s"/></g>%s</svg>\n' \
     "$DEFS" "$clip" "$open" "$BG" "$2" "$ROPES" "$close" > "$TMP/$1.svg"
   qlmanage -t -s 1024 -o "$TMP" "$TMP/$1.svg" >/dev/null 2>&1
 }
