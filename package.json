@@ -11,10 +11,15 @@
     "video": "ffmpeg -y -loglevel error -framerate 30 -i video/frames/%05d.jpg -c:v libx264 -pix_fmt yuv420p -crf 18 -movflags +faststart video/uzelki-demo.mp4"
   },
   "devDependencies": {
+    "@capacitor/cli": "^8.6.3",
     "vite": "^7.3.8",
     "vitest": "^3.2.7"
   },
   "dependencies": {
+    "@capacitor-community/admob": "^8.5.1",
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/core": "^8.6.3",
+    "cordova-plugin-purchase": "^13.20.0",
     "three": "^0.170.0"
   }
 }

@@ -1,9 +1,10 @@
 // Реклама. Источник выбирается сам:
-//  • Android-приложение (Capacitor + плагин AdMob) — window.Capacitor.Plugins.AdMob;
+//  • Android-приложение (Capacitor + плагин @capacitor-community/admob, грузится только там);
 //  • Яндекс Игры — их SDK (/sdk.js доступен только на их хостинге);
 //  • режим разработки — тестовая «реклама» на 1.5 с, чтобы проверять сценарии в браузере;
 //  • иначе (обычный сайт) рекламы нет: кнопки «за рекламу» не показываются.
 // Ошибки рекламы никогда не ломают игру: не загрузилась — просто нет награды.
+import { Capacitor } from '@capacitor/core';
 import { CFG } from './config.js';
 import { shouldInterstitial, adStats, bumpAdStat, dayIndex, noAdsBought } from './economy.js';
 
@@ -126,8 +127,14 @@ function devProvider() {
 // onAdState(showing, kind) — игра глушит звук и блокирует ввод, пока идёт реклама
 export async function initAds({ onAdState, dev = false } = {}) {
   if (onAdState) onState = onAdState;
-  const cap = window.Capacitor;
-  if (cap?.isNativePlatform?.() && cap.Plugins?.AdMob) provider = await admobProvider(cap.Plugins.AdMob);
+  if (Capacitor.isNativePlatform()) {
+    try {
+      const m = await import('@capacitor-community/admob');
+      provider = await admobProvider(m.AdMob);
+    } catch {
+      provider = null; // плагин не загрузился — играем без рекламы
+    }
+  }
   if (!provider) provider = await yandexProvider();
   if (!provider && dev) provider = devProvider();
   return adProvider();

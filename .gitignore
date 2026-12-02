@@ -6,3 +6,5 @@ dist/
 video/frames/
 video/*.mp4
 soundlab/
+*.jks
+*.keystore

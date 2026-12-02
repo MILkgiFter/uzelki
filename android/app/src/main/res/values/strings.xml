@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Узелки</string>
+    <string name="title_activity_main">Узелки</string>
+    <string name="package_name">io.github.milkgifter.uzelki</string>
+    <string name="custom_url_scheme">io.github.milkgifter.uzelki</string>
+    <!-- AdMob: тестовый id приложения Google. Перед выпуском — id своего приложения из AdMob -->
+    <string name="admob_app_id">ca-app-pub-3940256099942544~3347511713</string>
+</resources>

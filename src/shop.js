@@ -3,6 +3,7 @@
 //  • режим разработки — тестовые покупки (выдаются сразу), чтобы проверять магазин в браузере;
 //  • иначе платного раздела нет (Яндекс-платежи — отдельным шагом).
 // Своего сервера нет: покупку подтверждает стор, выдача — на устройстве, повторная выдача защищена.
+import { Capacitor } from '@capacitor/core';
 import { CFG } from './config.js';
 
 let store = null;
@@ -66,7 +67,7 @@ export const shopMode = () => mode;
 export async function initShop(a, { dev = false } = {}) {
   api = a;
   const C = window.CdvPurchase;
-  if (window.Capacitor?.isNativePlatform?.() && C) {
+  if (Capacitor.isNativePlatform() && C) {
     try {
       store = C.store;
       store.register(

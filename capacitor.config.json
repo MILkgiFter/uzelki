@@ -1,0 +1,6 @@
+{
+  "appId": "io.github.milkgifter.uzelki",
+  "appName": "Узелки",
+  "webDir": "dist",
+  "android": { "backgroundColor": "#F6EAD6" }
+}
