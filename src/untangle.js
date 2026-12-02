@@ -125,17 +125,28 @@ export function occupied(ropes) {
 }
 
 // stones — Set ключей «c,r» лунок с камнем (механика «Камни»): туда ставить нельзя
-export function isEmptyHole(ropes, q, cols, rows, stones = null) {
+// board — { blocked, stones }: blocked — лунки, куда ставить нельзя (камни и вырезы фигурной доски),
+// stones — камни (через них ещё и верёвку не протянуть). Можно передать просто Set — тогда это камни.
+const bd = (b) => (b instanceof Set ? { blocked: b, stones: b } : b || { blocked: null, stones: null });
+
+export function isEmptyHole(ropes, q, cols, rows, board = null) {
   if (q[0] < 0 || q[1] < 0 || q[0] >= cols || q[1] >= rows) return false;
-  if (stones && stones.has(key(q))) return false;
+  const B = bd(board);
+  if (B.blocked && B.blocked.has(key(q))) return false;
   return !occupied(ropes).has(key(q));
 }
 
-export const stoneSet = (level) => new Set((level.stones || []).map(key));
+// Доска уровня для правил: камни + вырезы
+export function boardOf(level) {
+  const stones = new Set((level.stones || []).map(key));
+  const blocked = new Set([...stones, ...(level.voids || []).map(key)]);
+  return { blocked, stones };
+}
 
 // Можно ли поставить конец верёвки в лунку q: длина в пределах и никто не ляжет на чужой гвоздик
-export function canMoveTo(ropes, rope, end, q, cols, rows, stones = null) {
-  if (!isEmptyHole(ropes, q, cols, rows, stones)) return false;
+export function canMoveTo(ropes, rope, end, q, cols, rows, board = null) {
+  if (!isEmptyHole(ropes, q, cols, rows, board)) return false;
+  const stones = bd(board).stones;
   const other = rope.pts[1 - end];
   const d = Math.hypot(q[0] - other[0], q[1] - other[1]);
   if (d < U().minLen || d > U().maxLen) return false;
@@ -159,6 +170,29 @@ export function applyMove(ropes, move, topZ) {
 
 // ---------- Генератор ----------
 
+// Вырезы фигурной доски: клетки вне фигуры. Координаты фигуры — от -1 до 1 по каждой оси.
+export function shapeVoids(shape, cols, rows) {
+  const out = [];
+  for (let c = 0; c < cols; c++) {
+    for (let r = 0; r < rows; r++) {
+      const x = cols > 1 ? (c / (cols - 1)) * 2 - 1 : 0;
+      const y = rows > 1 ? (r / (rows - 1)) * 2 - 1 : 0;
+      let inside = true;
+      if (shape === 'diamond') inside = Math.abs(x) + Math.abs(y) <= 1.3;
+      else if (shape === 'cross') inside = Math.abs(x) <= 0.45 || Math.abs(y) <= 0.45;
+      else if (shape === 'ring') inside = !(Math.abs(x) < 0.3 && Math.abs(y) < 0.25);
+      else if (shape === 'heart') {
+        // сердце: две «шишечки» сверху и треугольник вниз
+        const hx = x * 1.1;
+        const hy = -y * 1.15 + 0.12;
+        inside = Math.pow(hx * hx + hy * hy - 1, 3) - hx * hx * hy * hy * hy <= 0.05;
+      }
+      if (!inside) out.push([c, r]);
+    }
+  }
+  return out;
+}
+
 // Особые уровни: каждый 10-й — сложный (без запаса ходов), 15, 25, 35… — большие (15–18 верёвок)
 export function specialOf(n) {
   const X = CFG.special;
@@ -178,8 +212,8 @@ export function untangleParams(n) {
   const ropes = spools * cap;
   const colors = early ? 3 : Math.min(spools, Math.max(2, base.colors));
   const slots = Math.min(spools, 2);
-  const cols = ropes <= 3 ? 4 : ropes <= 6 ? 5 : ropes <= 9 ? 5 : ropes <= 12 ? 6 : 7;
-  const rows = ropes <= 3 ? 5 : ropes <= 6 ? 6 : ropes <= 9 ? 7 : ropes <= 12 ? 8 : 9;
+  const cols = ropes <= 3 ? 4 : ropes <= 6 ? 5 : ropes <= 9 ? 5 : ropes <= 12 ? 6 : ropes <= 15 ? 7 : 8;
+  const rows = ropes <= 3 ? 5 : ropes <= 6 ? 6 : ropes <= 9 ? 7 : ropes <= 12 ? 8 : ropes <= 15 ? 9 : 10;
   Object.assign(base, { spools, ropes, colors, slots, cap });
   const scrambleMax = special === 'big' ? CFG.special.bigScrambleMax : U().scrambleMax;
   const scramble = Math.min(scrambleMax, Math.max(2, Math.round(ropes * (0.35 + Math.min(n, 30) * 0.015))));
@@ -187,14 +221,47 @@ export function untangleParams(n) {
   const slack = special === 'hard' ? CFG.special.hardSlack : special === 'big' ? 3 : n <= 3 ? 4 : n <= 10 ? 3 : 2;
   // камни: с уровня M.from, больше на больших досках
   const M = CFG.mechanics.stones;
-  const stones = n >= M.from ? Math.min(M.max, M.min + Math.floor((n - M.from) / M.growEvery), Math.floor((cols * rows - ropes * 2) / 4)) : 0;
+  // механика есть не на каждом уровне (на первом — обязательно), чтобы уровни отличались друг от друга
+  const has = (m, salt) => n === m.from || (n > m.from && ((n * salt) % 100) / 100 < m.share);
+  const stones = has(M, 37) ? Math.min(M.max, M.min + Math.floor((n - M.from) / M.growEvery), Math.floor((cols * rows - ropes * 2) / 4)) : 0;
   // замки: с уровня K.from, по одному-три
   const K = CFG.mechanics.locks;
-  const locks = n >= K.from ? Math.min(K.max, 1 + Math.floor((n - K.from) / K.growEvery)) : 0;
+  const locks = has(K, 61) ? Math.min(K.max, 1 + Math.floor((n - K.from) / K.growEvery)) : 0;
   // бомбы-фитили: верёвку надо распутать за N ходов
   const F = CFG.mechanics.fuses;
-  const fuses = n >= F.from && (n - F.from) % F.every === 0 ? Math.min(F.max, 1 + Math.floor((n - F.from) / F.growEvery)) : 0;
-  return { ...base, cols, rows, scramble, slack, stones, locks, fuses, special };
+  let fuses = n >= F.from && (n - F.from) % F.every === 0 ? Math.min(F.max, 1 + Math.floor((n - F.from) / F.growEvery)) : 0;
+  // большой уровень и так тяжёлый (и для игрока, и для генератора): без бомб, не больше одного замка
+  let locksN = locks;
+  if (special === 'big') {
+    fuses = 0;
+    locksN = Math.min(1, locks);
+  }
+  // фигурная доска: сетка на клетку больше, лишние лунки вырезаны (сердце, ромб, крест, кольцо)
+  const S = CFG.shapes;
+  let shape = null;
+  let c2 = cols;
+  let r2 = rows;
+  if (!special && n >= S.from && n % 10 === S.mod) {
+    shape = S.list[Math.floor((n - S.from) / 10) % S.list.length];
+    c2 = cols + 2;
+    r2 = rows + 2;
+  }
+  let voids = shape ? shapeVoids(shape, c2, r2) : [];
+  if (shape) {
+    // пустые по краям ряды и столбцы (целиком вне фигуры) отрезаем
+    const vk = new Set(voids.map(key));
+    const used = (c, r) => !vk.has(key([c, r]));
+    const rowsUsed = [...Array(r2).keys()].filter((r) => [...Array(c2).keys()].some((c) => used(c, r)));
+    const colsUsed = [...Array(c2).keys()].filter((c) => [...Array(r2).keys()].some((r) => used(c, r)));
+    const r0 = Math.min(...rowsUsed);
+    const c0 = Math.min(...colsUsed);
+    const nr = Math.max(...rowsUsed) - r0 + 1;
+    const nc = Math.max(...colsUsed) - c0 + 1;
+    voids = voids.map(([c, r]) => [c - c0, r - r0]).filter(([c, r]) => c >= 0 && r >= 0 && c < nc && r < nr);
+    c2 = nc;
+    r2 = nr;
+  }
+  return { ...base, cols: c2, rows: r2, scramble, slack, stones, locks: locksN, fuses, special, shape, voids };
 }
 
 function shuffle(rng, arr) {
@@ -208,7 +275,8 @@ function shuffle(rng, arr) {
 // все лунки доски, кроме камней
 function allHoles(p) {
   const h = [];
-  for (let c = 0; c < p.cols; c++) for (let r = 0; r < p.rows; r++) if (!p.stoneKeys || !p.stoneKeys.has(key([c, r]))) h.push([c, r]);
+  const bl = p.board && p.board.blocked;
+  for (let c = 0; c < p.cols; c++) for (let r = 0; r < p.rows; r++) if (!bl || !bl.has(key([c, r]))) h.push([c, r]);
   return h;
 }
 
@@ -222,7 +290,7 @@ function pickLocks(rng, ropes, p) {
 // Камни ставим в случайные лунки, не два рядом (иначе кусок доски «мёртвый»)
 function pickStones(rng, p) {
   const out = [];
-  const cells = shuffle(rng, allHoles({ cols: p.cols, rows: p.rows }));
+  const cells = shuffle(rng, allHoles({ cols: p.cols, rows: p.rows, board: { blocked: p.voidKeys } }));
   for (const q of cells) {
     if (out.length >= p.stones) break;
     if (out.some((o) => Math.abs(o[0] - q[0]) <= 1 && Math.abs(o[1] - q[1]) <= 1)) continue;
@@ -251,7 +319,7 @@ function untangledLayout(rng, p) {
         const b = cand[Math.floor(rng() * cand.length)];
         const sag = (rng() < 0.5 ? -1 : 1) * (U().sagMin + rng() * (U().sagMax - U().sagMin));
         const rope = { id: i, pts: [a.slice(), b.slice()], sags: [sag], z: i, color: 0 };
-        if (!overStone(rope, p.stoneKeys) && ropes.every((o) => !ropesTangled(rope, o) && !ropesFoul(rope, o))) {
+        if (!overStone(rope, p.board.stones) && ropes.every((o) => !ropesTangled(rope, o) && !ropesFoul(rope, o))) {
           ropes.push(rope);
           placed = true;
         }
@@ -282,7 +350,7 @@ function scramble(rng, ropes, p) {
     const pool = free.length && rng() < 0.85 ? ropes.filter((r) => free.includes(r.id)) : ropes;
     const rope = pool[Math.floor(rng() * pool.length)];
     const end = rng() < 0.5 ? 0 : 1;
-    const targets = shuffle(rng, holes.filter((q) => canMoveTo(ropes, rope, end, q, p.cols, p.rows, p.stoneKeys))).slice(0, 10);
+    const targets = shuffle(rng, holes.filter((q) => canMoveTo(ropes, rope, end, q, p.cols, p.rows, p.board))).slice(0, 10);
     if (!targets.length) continue;
     let pick = targets[0];
     let best = -1;
@@ -306,13 +374,14 @@ function scramble(rng, ropes, p) {
 
 // Решатель по настоящим правилам: берём только верхние верёвки, ставим так, чтобы
 // запутанных стало как можно меньше; распутанные снимаются. Возвращает ходы или null.
-export function greedySolve(ropes0, cols, rows, maxSteps = 40, stones = null, locks = null) {
+export function greedySolve(ropes0, cols, rows, maxSteps = 40, board = null, locks = null) {
+  const bl = bd(board).blocked;
   let ropes = ropes0.map((r) => ({ ...r, pts: r.pts.map((q) => q.slice()), sags: (r.sags || []).slice() }));
   const total = ropes.length;
   let z = Math.max(0, ...ropes.map((r) => r.z)) + 1;
   const moves = [];
   const holes = [];
-  for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) if (!stones || !stones.has(key([c, r]))) holes.push([c, r]);
+  for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) if (!bl || !bl.has(key([c, r]))) holes.push([c, r]);
   const tangledCount = (rs) => {
     let n = 0;
     for (const set of tangleMap(rs).values()) if (set.size) n++;
@@ -339,7 +408,7 @@ export function greedySolve(ropes0, cols, rows, maxSteps = 40, stones = null, lo
         const from = rope.pts[end];
         const oldZ = rope.z;
         for (const q of holes) {
-          if (!canMoveTo(ropes, rope, end, q, cols, rows, stones)) continue;
+          if (!canMoveTo(ropes, rope, end, q, cols, rows, board)) continue;
           rope.pts[end] = q;
           rope.z = z;
           touch(rope);
@@ -369,11 +438,27 @@ function paint(rng, ropes, p) {
 }
 
 export function generateUntangle(n) {
+  // слишком много ограничений сразу — по очереди убираем бомбы, замки, камни
   const p = untangleParams(n);
+  for (const relax of [null, 'fuses', 'locks', 'stones', 'board']) {
+    if (relax === 'board') {
+      // последний шанс: доска на клетку шире и выше (вырезы фигуры остаются на месте)
+      p.cols++;
+      p.rows++;
+    } else if (relax) p[relax] = 0;
+    const l = tryGenerate(n, p, relax ? 12 : 30);
+    if (l) return l;
+  }
+  throw new Error('Не удалось сгенерировать уровень ' + n);
+}
+
+function tryGenerate(n, p, attempts = 30) {
   const rng = makeRng(n * 104729 + 7);
-  for (let attempt = 0; attempt < 30; attempt++) {
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    p.voidKeys = new Set(p.voids.map(key));
     const stones = p.stones ? pickStones(rng, p) : [];
-    p.stoneKeys = new Set(stones.map(key));
+    const stoneKeys = new Set(stones.map(key));
+    p.board = { blocked: new Set([...stoneKeys, ...p.voidKeys]), stones: stoneKeys };
     const ropes = untangledLayout(rng, p);
     if (!ropes) continue;
     const history = scramble(rng, ropes, p);
@@ -381,7 +466,7 @@ export function generateUntangle(n) {
     // решение по настоящим правилам (брать можно только верхние верёвки)
     for (const r of ropes) touch(r);
     const locks = p.locks ? pickLocks(rng, ropes, p) : [];
-    const solution = greedySolve(ropes, p.cols, p.rows, 60, p.stoneKeys, locks);
+    const solution = greedySolve(ropes, p.cols, p.rows, 60, p.board, locks);
     if (!solution || solution.length === 0) continue;
     // бомба вешается на верёвку, которая по решению снимается не первой; срок = её ход + небольшой запас
     let fuses = [];
@@ -399,6 +484,8 @@ export function generateUntangle(n) {
       rows: p.rows,
       ropes,
       stones,
+      voids: p.voids,
+      shape: p.shape,
       locks,
       fuses,
       special: p.special,
@@ -410,5 +497,5 @@ export function generateUntangle(n) {
       solution,
     };
   }
-  throw new Error('Не удалось сгенерировать уровень ' + n);
+  return null;
 }

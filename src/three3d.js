@@ -353,8 +353,28 @@ function boardTopCanvas(L, level, fx, fy, fw, fh) {
   g.fillStyle = CFG.colors.toonBoard;
   g.fillRect(0, 0, fw, fh);
   const hr = L.cell * T().puckR;
+  // фигурная доска: клетки вне фигуры закрашены фоном — доска видна сердцем/ромбом/крестом
+  const voids = new Set((level.voids || []).map((q) => q[0] + ',' + q[1]));
+  // вырезы — прозрачные (материал с alphaTest), рамка у края выреза тоже
+  for (const k of voids) {
+    const [cc, rr] = k.split(',').map(Number);
+    const [px, py] = L.peg(cc, rr);
+    const x0 = px - fx - L.cell / 2;
+    const y0 = py - fy - L.cell / 2;
+    g.clearRect(x0, y0, L.cell, L.cell);
+    if (cc === 0) g.clearRect(0, y0, x0, L.cell);
+    if (cc === level.cols - 1) g.clearRect(x0 + L.cell, y0, fw, L.cell);
+    if (rr === 0) g.clearRect(x0, 0, L.cell, y0);
+    if (rr === level.rows - 1) g.clearRect(x0, y0 + L.cell, L.cell, fh);
+    // угол рамки у угловой вырезанной клетки
+    if (cc === 0 && rr === 0) g.clearRect(0, 0, x0, y0);
+    if (cc === level.cols - 1 && rr === 0) g.clearRect(x0 + L.cell, 0, fw, y0);
+    if (cc === 0 && rr === level.rows - 1) g.clearRect(0, y0 + L.cell, x0, fh);
+    if (cc === level.cols - 1 && rr === level.rows - 1) g.clearRect(x0 + L.cell, y0 + L.cell, fw, fh);
+  }
   for (let cc = 0; cc < level.cols; cc++) {
     for (let rr = 0; rr < level.rows; rr++) {
+      if (voids.has(cc + ',' + rr)) continue;
       const [px, py] = L.peg(cc, rr);
       g.fillStyle = CFG.colors.toonHole;
       g.beginPath();
@@ -402,11 +422,38 @@ function buildLevel(S, L) {
   const side = toonMaterial(CFG.colors.toonBoardSide);
   const top = new THREE.MeshToonMaterial({ map: canvasTexture(boardTopCanvas(L, S.level, fx, fy, fw, fh)), gradientMap: toonGradient() });
   const shadowOnly = iconMode ? new THREE.ShadowMaterial({ opacity: 0.28 }) : null;
-  const boardMesh = new THREE.Mesh(new THREE.BoxGeometry(fw, fh, thick), shadowOnly || [side, side, side, side, top, side]);
-  boardMesh.position.set(fx + fw / 2, -(fy + fh / 2), -thick / 2);
-  boardMesh.receiveShadow = true;
-  boardMesh.castShadow = !iconMode;
-  scene.add(boardMesh);
+  if (S.level.voids && S.level.voids.length && !iconMode) {
+    // фигурная доска: верх — прозрачная в вырезах картинка, толщина — бруски под каждой клеткой фигуры
+    top.transparent = true;
+    top.alphaTest = 0.5;
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(fw, fh), top);
+    plane.position.set(fx + fw / 2, -(fy + fh / 2), 0.5);
+    plane.receiveShadow = true;
+    scene.add(plane);
+    const vk = new Set(S.level.voids.map((q) => q[0] + ',' + q[1]));
+    for (let cc = 0; cc < S.level.cols; cc++) {
+      for (let rr = 0; rr < S.level.rows; rr++) {
+        if (vk.has(cc + ',' + rr)) continue;
+        const [px, py] = L.peg(cc, rr);
+        // у края доски брусок захватывает рамку
+        const x0 = cc === 0 ? fx : px - L.cell / 2;
+        const x1 = cc === S.level.cols - 1 ? fx + fw : px + L.cell / 2;
+        const y0 = rr === 0 ? fy : py - L.cell / 2;
+        const y1 = rr === S.level.rows - 1 ? fy + fh : py + L.cell / 2;
+        const box = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0 + 0.5, y1 - y0 + 0.5, thick), side);
+        box.position.set((x0 + x1) / 2, -(y0 + y1) / 2, -thick / 2);
+        box.castShadow = true; // тень фигуры на землю
+        box.receiveShadow = false; // соседние бруски не затеняют друг друга полосками
+        scene.add(box);
+      }
+    }
+  } else {
+    const boardMesh = new THREE.Mesh(new THREE.BoxGeometry(fw, fh, thick), shadowOnly || [side, side, side, side, top, side]);
+    boardMesh.position.set(fx + fw / 2, -(fy + fh / 2), -thick / 2);
+    boardMesh.receiveShadow = true;
+    boardMesh.castShadow = !iconMode;
+    scene.add(boardMesh);
+  }
   // земля под доской — ловит тень от доски
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(fw * 3, fh * 3), new THREE.ShadowMaterial({ opacity: 0.18 }));
   ground.position.set(fx + fw / 2, -(fy + fh / 2), -thick);

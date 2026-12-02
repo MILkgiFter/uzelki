@@ -1,7 +1,7 @@
 // Ввод, состояние, игровой цикл.
 import { CFG } from './config.js';
 import { buildCrossings } from './level.js';
-import { generateUntangle, tangleMap, applyMove, canMoveTo, crossingPoints, isGrabbable, blockersAbove, stoneSet, lockLeft } from './untangle.js';
+import { generateUntangle, tangleMap, applyMove, canMoveTo, crossingPoints, isGrabbable, blockersAbove, boardOf, lockLeft } from './untangle.js';
 import { createBank, cloneBank, reserve, arriveSpool, arriveBuffer, advance, canPlace, bankDone } from './spools.js';
 import { loadInventory, saveInventory, spend } from './boosters.js';
 import { makeFlyer, stepFlyer } from './physics.js';
@@ -161,7 +161,7 @@ const boardRopes = () => S.level.ropes.filter((r) => !S.removed.has(r.id));
 // Пересчитать пересечения (для «кто сверху» в 3D) и запутанность после изменений на доске
 function recompute() {
   S.crossings = buildCrossings(S.level.ropes);
-  S.stones = stoneSet(S.level);
+  S.stones = boardOf(S.level);
   S.tangle = tangleMap(boardRopes());
   S.knots = crossingPoints(boardRopes()); // где узлы — показываем игроку
   S.boardStamp++;
