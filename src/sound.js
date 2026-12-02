@@ -4,7 +4,7 @@ import { CFG } from './config.js';
 // ---------- Настройки ----------
 
 export function loadSettings(storage) {
-  const s = { sound: true, music: true, vibro: true };
+  const s = { sound: true, music: false, vibro: true }; // музыка по умолчанию выключена (решение пользователя 2026-12-02)
   try {
     const saved = JSON.parse(storage.getItem(CFG.settingsKey) || 'null');
     if (saved) {
