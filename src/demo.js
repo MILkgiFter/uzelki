@@ -69,7 +69,9 @@ export async function runDemo(api) {
   document.title = 'DEMO: запись…';
 
   api.advance(1000 / fps, fps);
-  S.caption = { text: tr('demo.hook'), from: api.now(), to: api.now() + 2200, size: 28 };
+  // зацепка в первые секунды: ?hook=hard|big|heart|bomb (по умолчанию — «Сможешь распутать?»)
+  const hook = params.get('hook');
+  S.caption = { text: tr(hook ? 'demo.hook.' + hook : 'demo.hook'), from: api.now(), to: api.now() + 2200, size: 28 };
   await wait(1000);
 
   for (const m of S.level.solution) {
@@ -81,6 +83,9 @@ export async function runDemo(api) {
   }
   let guard = 0;
   while (!S.won && guard++ < 200) await wait(1000 / fps);
+  await wait(1300);
+  // в конце — название и призыв
+  S.caption = { text: tr('demo.cta'), from: api.now(), to: api.now() + 2600, size: 28, y: api.layout.H * 0.2 };
   await wait(2300);
 
   await fetch('/__frames/done', { method: 'POST', body: JSON.stringify({ fps, frames: frame, level, won: S.won }) });

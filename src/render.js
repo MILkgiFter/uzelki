@@ -1220,7 +1220,10 @@ function drawCaption(ctx, L, cap, now) {
   const t = Math.min(1, (now - cap.from) / 250, (cap.to - now) / 250);
   ctx.save();
   ctx.globalAlpha = Math.max(0, t);
-  ctx.font = `900 ${cap.size || 30}px ${FONT}`;
+  // длинная надпись — шрифт мельче, чтобы плашка влезла в экран
+  let fs = cap.size || 30;
+  ctx.font = `900 ${fs}px ${FONT}`;
+  while (fs > 16 && ctx.measureText(cap.text).width + 40 > L.W - 16) ctx.font = `900 ${--fs}px ${FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const y = cap.y ?? CFG.hudH / 2 + 6;
