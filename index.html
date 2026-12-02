@@ -131,7 +131,9 @@
       // язык заставки — сразу, до загрузки игры (полный перевод — src/i18n.js)
       (function () {
         var q = new URLSearchParams(location.search).get('lang');
-        var l = (q || navigator.language || 'ru').toLowerCase();
+        var saved = null;
+        try { saved = localStorage.getItem('uzelki.lang'); } catch (e) {}
+        var l = (q || saved || navigator.language || 'ru').toLowerCase();
         if (!/^(ru|uk|be|kk)/.test(l)) {
           document.documentElement.lang = 'en';
           document.getElementById('splash-loading').textContent = 'Loading…';

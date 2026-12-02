@@ -1,6 +1,6 @@
 // Ввод, состояние, игровой цикл.
 import { CFG } from './config.js';
-import { t as tr, getLang } from './i18n.js';
+import { t as tr, getLang, setLang, LANGS } from './i18n.js';
 import { buildCrossings } from './level.js';
 import { generateUntangle, tangleMap, applyMove, canMoveTo, crossingPoints, isGrabbable, blockersAbove, boardOf, lockLeft } from './untangle.js';
 import { createBank, cloneBank, reserve, arriveSpool, arriveBuffer, advance, canPlace, bankDone } from './spools.js';
@@ -680,6 +680,12 @@ function onTap(x, y) {
   }
   if (S.settingsOpen) {
     const row = L.settingsPanel.rows.find((r) => inRect(x, y, r));
+    if (row && row.key === 'lang') {
+      // следующий язык по кругу; выбор запоминается
+      setLang(LANGS[(LANGS.indexOf(getLang()) + 1) % LANGS.length], true);
+      feedback(settings, 'click');
+      return;
+    }
     if (row) {
       settings[row.key] = !settings[row.key];
       saveSettings(localStorage, settings);

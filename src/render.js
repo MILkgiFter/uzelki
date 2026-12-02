@@ -1,6 +1,6 @@
 // Рисование и геометрия экрана.
 import { CFG } from './config.js';
-import { t as tr } from './i18n.js';
+import { t as tr, getLang } from './i18n.js';
 import { makeRng, ropePath } from './level.js';
 import { chapterOf, chapterTitle, totalStars } from './progress.js';
 import { specialOf } from './untangle.js';
@@ -40,7 +40,7 @@ export function computeLayout(W, H, level) {
   const restart = { x: gearBtn.x + U.hudBtnR * 2 + 8, y: hudY, r: U.hudBtnR };
   const coinsBtn = { x: W - 14 - U.coinsW, y: hudY - 17, w: U.coinsW, h: 34 };
   // выпадающее окно настроек под шестерёнкой
-  const keys = ['sound', 'music', 'vibro'];
+  const keys = ['sound', 'music', 'vibro', 'lang'];
   const sp = { x: 14, y: hudY + U.hudBtnR + 12, w: U.settingsW, h: 16 + keys.length * 48 };
   sp.rows = keys.map((key, i) => ({ key, x: sp.x + 10, y: sp.y + 10 + i * 48, w: sp.w - 20, h: 44 }));
   // полка с катушками: слева ходы, справа очередь
@@ -727,6 +727,19 @@ function icon(ctx, key, x, y, s = 1, color = C.icon) {
       ctx.lineTo(10, -10);
       ctx.stroke();
     }
+  } else if (key === 'globe') {
+    // глобус: круг, экватор, меридиан
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 9, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 4, 9, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-9, 0);
+    ctx.lineTo(9, 0);
+    ctx.stroke();
   } else if (key === 'restart') {
     ctx.beginPath();
     ctx.arc(0, 0, 8, -Math.PI * 0.35, Math.PI * 1.45);
@@ -1631,20 +1644,27 @@ function toggle(ctx, x, y, on) {
 function drawSettings(ctx, S, L) {
   const p = L.settingsPanel;
   toonRect(ctx, p.x, p.y, p.w, p.h, 18, TOON.cream, { depth: 5, gloss: false });
-  const names = { sound: tr('set.sound'), music: tr('set.music'), vibro: tr('set.vibro') };
+  const names = { sound: tr('set.sound'), music: tr('set.music'), vibro: tr('set.vibro'), lang: tr('set.lang') };
   for (const row of p.rows) {
     const on = S.settings[row.key];
     ctx.fillStyle = C.recess;
     rrect(ctx, row.x, row.y, row.w, row.h, 12);
     ctx.fill();
-    const iconKey = { sound: on ? 'sound' : 'mute', music: on ? 'music' : 'nomusic', vibro: on ? 'vibro' : 'novibro' }[row.key];
+    const iconKey = { sound: on ? 'sound' : 'mute', music: on ? 'music' : 'nomusic', vibro: on ? 'vibro' : 'novibro', lang: 'globe' }[row.key];
     icon(ctx, iconKey, row.x + 22, row.y + row.h / 2, 0.85, C.outline);
     ctx.fillStyle = C.inkText;
     ctx.font = `800 15px ${FONT}`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText(names[row.key], row.x + 42, row.y + row.h / 2 + 1);
-    toggle(ctx, row.x + row.w - 10, row.y + row.h / 2, on);
+    if (row.key === 'lang') {
+      // кнопка с текущим языком: тап переключает
+      const b = { x: row.x + row.w - 62, y: row.y + row.h / 2 - 14, w: 52, h: 28 };
+      toonRect(ctx, b.x, b.y, b.w, b.h, 14, TOON.orange, { depth: 0, gloss: false, ink: 2 });
+      ctx.font = `900 14px ${FONT}`;
+      ctx.textAlign = 'center';
+      inkText(ctx, getLang().toUpperCase(), b.x + b.w / 2, b.y + b.h / 2 + 1, '#FFFFFF', 3);
+    } else toggle(ctx, row.x + row.w - 10, row.y + row.h / 2, on);
   }
 }
 

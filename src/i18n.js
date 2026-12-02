@@ -53,6 +53,7 @@ const RU = {
   'set.sound': 'Звуки',
   'set.music': 'Музыка',
   'set.vibro': 'Вибрация',
+  'set.lang': 'Язык',
   'banner.hard': 'СЛОЖНЫЙ УРОВЕНЬ',
   'banner.hardSub': 'Ходов впритык · награда ×2',
   'banner.big': 'БОЛЬШОЙ УРОВЕНЬ',
@@ -148,6 +149,7 @@ const EN = {
   'set.sound': 'Sounds',
   'set.music': 'Music',
   'set.vibro': 'Vibration',
+  'set.lang': 'Language',
   'banner.hard': 'HARD LEVEL',
   'banner.hardSub': 'Tight moves · reward ×2',
   'banner.big': 'BIG LEVEL',
@@ -193,18 +195,39 @@ const EN = {
 
 const DICT = { ru: RU, en: EN };
 
-export function detectLang(nav = typeof navigator !== 'undefined' ? navigator : null, search = typeof location !== 'undefined' ? location.search : '') {
+const LANG_KEY = 'uzelki.lang';
+const storage = () => (typeof localStorage !== 'undefined' ? localStorage : null);
+
+// Порядок: ?lang= (разработка) → выбор игрока в настройках → язык системы
+export function detectLang(nav = typeof navigator !== 'undefined' ? navigator : null, search = typeof location !== 'undefined' ? location.search : '', st = storage()) {
   const q = new URLSearchParams(search).get('lang');
   if (q && DICT[q]) return q;
+  try {
+    const saved = st && st.getItem(LANG_KEY);
+    if (saved && DICT[saved]) return saved;
+  } catch {
+    // хранилище недоступно — берём язык системы
+  }
   const l = ((nav && (nav.language || (nav.languages && nav.languages[0]))) || 'ru').toLowerCase();
   return /^(ru|uk|be|kk)/.test(l) ? 'ru' : 'en';
 }
 
 let lang = detectLang();
 export const getLang = () => lang;
-export function setLang(l) {
-  if (DICT[l]) lang = l;
+export function setLang(l, remember = false) {
+  if (!DICT[l]) return;
+  lang = l;
+  if (remember) {
+    try {
+      storage()?.setItem(LANG_KEY, l);
+    } catch {
+      // не сохранилось — до перезапуска язык всё равно сменён
+    }
+  }
+  if (typeof document !== 'undefined') document.documentElement.lang = l;
 }
+
+export const LANGS = Object.keys(DICT);
 
 // Форма слова по числу: ru — [1, 2–4, 5+], en — [1, остальное]
 export function plural(forms, n, l = lang) {

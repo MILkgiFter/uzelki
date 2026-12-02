@@ -70,3 +70,14 @@ describe('переводы', () => {
     setLang('ru');
   });
 });
+
+describe('выбор языка', () => {
+  it('сохранённый выбор важнее языка системы, ?lang= важнее всего', async () => {
+    const { detectLang } = await import('../src/i18n.js');
+    const st = { m: { 'uzelki.lang': 'en' }, getItem(k) { return this.m[k] ?? null; } };
+    expect(detectLang({ language: 'ru-RU' }, '', st)).toBe('en');
+    expect(detectLang({ language: 'ru-RU' }, '?lang=ru', st)).toBe('ru');
+    expect(detectLang({ language: 'de-DE' }, '', { getItem: () => null })).toBe('en');
+    expect(detectLang({ language: 'uk-UA' }, '', { getItem: () => null })).toBe('ru');
+  });
+});
