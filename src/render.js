@@ -1796,6 +1796,23 @@ function mechIcon(ctx, key, x, y, s) {
   ctx.lineJoin = 'round';
   ctx.strokeStyle = C.outline;
   if (key === 'locks') padlock(ctx, x, y + s * 0.1, s * 0.9, 2);
+  if (key === 'colorHoles') {
+    // три лунки разных цветов
+    [-1, 0, 1].forEach((i) => {
+      const w = CFG.wool[[0, 1, 2][i + 1]];
+      const cx = x + i * s * 0.95;
+      ctx.fillStyle = w.light;
+      ctx.beginPath();
+      ctx.arc(cx, y, s * 0.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.lineWidth = s * 0.16;
+      ctx.strokeStyle = C.outline;
+      ctx.stroke();
+      ctx.lineWidth = s * 0.09;
+      ctx.strokeStyle = w.main;
+      ctx.stroke();
+    });
+  }
   if (key === 'fuses') bomb(ctx, x - s * 0.15, y + s * 0.1, s * 0.85, 3, performance.now(), false);
   if (key === 'stones') {
     // булыжник и перечёркнутое кольцо рядом

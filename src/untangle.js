@@ -127,7 +127,8 @@ export function occupied(ropes) {
 // stones — Set ключей «c,r» лунок с камнем (механика «Камни»): туда ставить нельзя
 // board — { blocked, stones }: blocked — лунки, куда ставить нельзя (камни и вырезы фигурной доски),
 // stones — камни (через них ещё и верёвку не протянуть). Можно передать просто Set — тогда это камни.
-const bd = (b) => (b instanceof Set ? { blocked: b, stones: b } : b || { blocked: null, stones: null });
+// colors — Map «c,r» → цвет: цветная лунка принимает только кольцо своего цвета
+const bd = (b) => (b instanceof Set ? { blocked: b, stones: b, colors: null } : b || { blocked: null, stones: null, colors: null });
 
 export function isEmptyHole(ropes, q, cols, rows, board = null) {
   if (q[0] < 0 || q[1] < 0 || q[0] >= cols || q[1] >= rows) return false;
@@ -140,13 +141,16 @@ export function isEmptyHole(ropes, q, cols, rows, board = null) {
 export function boardOf(level) {
   const stones = new Set((level.stones || []).map(key));
   const blocked = new Set([...stones, ...(level.voids || []).map(key)]);
-  return { blocked, stones };
+  const colors = new Map((level.colorHoles || []).map(([c, r, col]) => [key([c, r]), col]));
+  return { blocked, stones, colors };
 }
 
 // Можно ли поставить конец верёвки в лунку q: длина в пределах и никто не ляжет на чужой гвоздик
 export function canMoveTo(ropes, rope, end, q, cols, rows, board = null) {
   if (!isEmptyHole(ropes, q, cols, rows, board)) return false;
-  const stones = bd(board).stones;
+  const B = bd(board);
+  if (B.colors && B.colors.has(key(q)) && B.colors.get(key(q)) !== rope.color) return false;
+  const stones = B.stones;
   const other = rope.pts[1 - end];
   const d = Math.hypot(q[0] - other[0], q[1] - other[1]);
   if (d < U().minLen || d > U().maxLen) return false;
@@ -226,6 +230,8 @@ export function untangleParams(n) {
   const stones = has(M, 37) ? Math.min(M.max, M.min + Math.floor((n - M.from) / M.growEvery), Math.floor((cols * rows - ropes * 2) / 4)) : 0;
   // замки: с уровня K.from, по одному-три
   const K = CFG.mechanics.locks;
+  const CH = CFG.mechanics.colorHoles;
+  const colorHoles = has(CH, 43) ? Math.min(CH.max, CH.min + Math.floor((n - CH.from) / CH.growEvery)) : 0;
   const locks = has(K, 61) ? Math.min(K.max, 1 + Math.floor((n - K.from) / K.growEvery)) : 0;
   // бомбы-фитили: верёвку надо распутать за N ходов
   const F = CFG.mechanics.fuses;
@@ -261,7 +267,7 @@ export function untangleParams(n) {
     c2 = nc;
     r2 = nr;
   }
-  return { ...base, cols: c2, rows: r2, scramble, slack, stones, locks: locksN, fuses, special, shape, voids };
+  return { ...base, cols: c2, rows: r2, scramble, slack, stones, locks: locksN, fuses, colorHoles, special, shape, voids };
 }
 
 function shuffle(rng, arr) {
@@ -285,6 +291,29 @@ function pickLocks(rng, ropes, p) {
   const K = CFG.mechanics.locks;
   const pool = shuffle(rng, ropes.slice()).slice(0, p.locks);
   return pool.map((r) => ({ id: r.id, end: rng() < 0.5 ? 0 : 1, n: 1 + Math.floor(rng() * Math.min(K.maxN, Math.max(1, ropes.length - 2))) }));
+}
+
+// Цветные лунки: часть — там, куда по решению встаёт кольцо одного цвета (решение остаётся верным),
+// остальные — «ловушки» в лунках, которые решение не трогает. [[c, r, цвет]]
+function pickColorHoles(rng, ropes, solution, p) {
+  const occ = occupied(ropes);
+  const colorOf = new Map(ropes.map((r) => [r.id, r.color]));
+  const used = new Map();
+  for (const m of solution) {
+    const k = key(m.to);
+    if (!used.has(k)) used.set(k, new Set());
+    used.get(k).add(colorOf.get(m.id));
+  }
+  const out = [];
+  const good = shuffle(rng, [...used.entries()].filter(([k, set]) => set.size === 1 && !occ.has(k)));
+  for (const [k, set] of good.slice(0, Math.max(1, p.colorHoles - 2))) out.push([...k.split(',').map(Number), [...set][0]]);
+  const palette = [...new Set(ropes.map((r) => r.color))];
+  const spare = shuffle(rng, allHoles(p).filter((q) => !occ.has(key(q)) && !used.has(key(q))));
+  for (const q of spare) {
+    if (out.length >= p.colorHoles) break;
+    out.push([q[0], q[1], palette[Math.floor(rng() * palette.length)]]);
+  }
+  return out;
 }
 
 // Камни ставим в случайные лунки, не два рядом (иначе кусок доски «мёртвый»)
@@ -477,6 +506,7 @@ function tryGenerate(n, p, attempts = 30) {
       if (fuses.length < p.fuses) continue;
     }
     const queue = paint(rng, ropes, p);
+    const colorHoles = p.colorHoles ? pickColorHoles(rng, ropes, solution, p) : [];
     return {
       n,
       mode: 'untangle',
@@ -488,6 +518,7 @@ function tryGenerate(n, p, attempts = 30) {
       shape: p.shape,
       locks,
       fuses,
+      colorHoles,
       special: p.special,
       queue,
       slots: p.slots,

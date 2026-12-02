@@ -355,6 +355,7 @@ function boardTopCanvas(L, level, fx, fy, fw, fh) {
   const hr = L.cell * T().puckR;
   // фигурная доска: клетки вне фигуры закрашены фоном — доска видна сердцем/ромбом/крестом
   const voids = new Set((level.voids || []).map((q) => q[0] + ',' + q[1]));
+  const colorHoles = new Map((level.colorHoles || []).map(([c, r, col]) => [c + ',' + r, col]));
   // вырезы — прозрачные (материал с alphaTest), рамка у края выреза тоже
   for (const k of voids) {
     const [cc, rr] = k.split(',').map(Number);
@@ -376,6 +377,29 @@ function boardTopCanvas(L, level, fx, fy, fw, fh) {
     for (let rr = 0; rr < level.rows; rr++) {
       if (voids.has(cc + ',' + rr)) continue;
       const [px, py] = L.peg(cc, rr);
+      const ch = colorHoles.get(cc + ',' + rr);
+      if (ch !== undefined) {
+        // цветная лунка: светлая заливка цвета верёвки и толстый ободок с контуром
+        const w = CFG.wool[ch];
+        g.fillStyle = w.light;
+        g.beginPath();
+        g.arc(px - fx, py - fy, hr, 0, Math.PI * 2);
+        g.fill();
+        g.lineWidth = hr * 0.42;
+        g.strokeStyle = CFG.colors.outline;
+        g.beginPath();
+        g.arc(px - fx, py - fy, hr * 0.84, 0, Math.PI * 2);
+        g.stroke();
+        g.lineWidth = hr * 0.28;
+        g.strokeStyle = w.main;
+        g.stroke();
+        // точка в центре — «сюда только этот цвет»
+        g.fillStyle = w.dark;
+        g.beginPath();
+        g.arc(px - fx, py - fy, hr * 0.22, 0, Math.PI * 2);
+        g.fill();
+        continue;
+      }
       g.fillStyle = CFG.colors.toonHole;
       g.beginPath();
       g.arc(px - fx, py - fy, hr, 0, Math.PI * 2);

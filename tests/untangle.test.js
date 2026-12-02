@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { generateUntangle, tangleMap, freeRopes, applyMove, canMoveTo, ropesTangled, ropesFoul, occupied, crossingPoints, isGrabbable, overStone, lockLeft, removalSteps } from '../src/untangle.js';
+import { generateUntangle, tangleMap, freeRopes, applyMove, canMoveTo, ropesTangled, ropesFoul, occupied, crossingPoints, isGrabbable, overStone, lockLeft, removalSteps, boardOf } from '../src/untangle.js';
 
 const clone = (level) => level.ropes.map((r) => ({ ...r, pts: r.pts.map((q) => q.slice()), sags: r.sags.slice() }));
 
@@ -154,5 +154,36 @@ describe('бомбы', () => {
       for (const f of l.fuses) expect(steps.get(f.id), 'уровень ' + n).toBeLessThanOrEqual(f.n);
     }
     expect(seen).toBeGreaterThan(5);
+  });
+});
+
+describe('цветные лунки', () => {
+  it('решение проходит по правилам цветных лунок и не ставит чужой цвет', () => {
+    const found = [];
+    for (let n = 30; n <= 90 && found.length < 4; n++) {
+      const l = generateUntangle(n);
+      if (l.colorHoles.length) found.push(l);
+    }
+    expect(found.length).toBe(4);
+    for (const l of found) {
+      const board = boardOf(l);
+      let ropes = l.ropes.map((r) => ({ ...r, pts: r.pts.map((q) => q.slice()) }));
+      let z = 100;
+      for (const m of l.solution) {
+        const rope = ropes.find((r) => r.id === m.id);
+        expect(canMoveTo(ropes, rope, m.end, m.to, l.cols, l.rows, board), 'ход по правилам, уровень ' + l.n).toBe(true);
+        applyMove(ropes, m, z++);
+        for (;;) {
+          const free = new Set(freeRopes(ropes));
+          if (!free.size) break;
+          ropes = ropes.filter((r) => !free.has(r.id));
+        }
+      }
+      const other = l.ropes.find((r) => r.color !== l.colorHoles[0][2]);
+      if (other) {
+        const q = [l.colorHoles[0][0], l.colorHoles[0][1]];
+        expect(canMoveTo(l.ropes, other, 0, q, l.cols, l.rows, board)).toBe(false);
+      }
+    }
   });
 });
