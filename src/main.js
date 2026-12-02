@@ -137,7 +137,7 @@ function loadLevel(n) {
     get coins() {
       return player.coins;
     },
-    winCoins: winReward(n),
+    winCoins: winReward(n) * (level.special === 'hard' ? CFG.special.hardReward : level.special === 'big' ? CFG.special.bigReward : 1),
     winKeys: [],
     loseKeys: [],
     adContinueUsed: false,
@@ -148,6 +148,7 @@ function loadLevel(n) {
     gl: useGL,
   };
   S.intro = pickIntro(level);
+  if (level.special && !query.has('demo')) S.banner = { kind: level.special, at: clock() };
   localStorage.setItem(CFG.saveKey, String(n));
   resize();
   recompute();

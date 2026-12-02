@@ -1524,7 +1524,8 @@ function drawHud(ctx, S, L) {
   const leftEdge = L.restart.x + L.restart.r + 8;
   const rightEdge = S.recording ? L.W - 14 : L.coinsBtn.x - 8;
   const cx = Math.max(leftEdge + lw / 2, Math.min(rightEdge - lw / 2, L.W / 2));
-  toonRect(ctx, cx - lw / 2, y - ph / 2 - 2, lw, ph, ph / 2, TOON.orange);
+  const sp = S.level.special;
+  toonRect(ctx, cx - lw / 2, y - ph / 2 - 2, lw, ph, ph / 2, sp === 'hard' ? TOON.red : sp === 'big' ? TOON.purple : TOON.orange);
   ctx.font = `900 19px ${FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -1739,6 +1740,39 @@ function drawFuses(ctx, S, L, now) {
   }
 }
 
+// ---------- Надпись «Сложный уровень» / «Большой уровень» ----------
+
+const BANNER = {
+  hard: { title: 'СЛОЖНЫЙ УРОВЕНЬ', sub: 'Ходов впритык · награда ×2', col: () => TOON.red },
+  big: { title: 'БОЛЬШОЙ УРОВЕНЬ', sub: 'Много верёвок · награда ×2', col: () => TOON.purple },
+};
+
+function drawBanner(ctx, S, L, now) {
+  const t = (now - S.banner.at) / CFG.special.bannerMs;
+  if (t >= 1) {
+    S.banner = null;
+    return;
+  }
+  const B = BANNER[S.banner.kind];
+  const a = Math.min(1, t * 6, (1 - t) * 5);
+  const sc = 0.7 + 0.3 * easeBack(Math.min(1, t * 4));
+  const y = L.by + L.bh * 0.42;
+  ctx.save();
+  ctx.globalAlpha = a;
+  ctx.translate(L.W / 2, y);
+  ctx.scale(sc, sc);
+  ctx.font = `900 30px ${FONT}`;
+  const w = Math.min(L.W - 24, ctx.measureText(B.title).width + 48);
+  toonRect(ctx, -w / 2, -40, w, 80, 22, B.col(), { depth: 6, ink: 3 });
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  inkText(ctx, B.title, 0, -10, '#FFFFFF', 6);
+  ctx.font = `800 14px ${FONT}`;
+  inkText(ctx, B.sub, 0, 20, '#FFFFFF', 3.5);
+  ctx.restore();
+  ctx.globalAlpha = 1;
+}
+
 // ---------- Карточка «Новое!» (первая встреча с механикой) ----------
 
 // Перенос текста по словам в пределах ширины
@@ -1943,6 +1977,7 @@ export function draw(ctx, S, L, now) {
 
   if (S.caption && now >= S.caption.from && now < S.caption.to) drawCaption(ctx, L, S.caption, now);
 
+  if (S.banner && !S.intro) drawBanner(ctx, S, L, now);
   if (S.intro) drawIntro(ctx, S, L, now);
   if (S.won) drawWin(ctx, S, L, now);
   if (S.lost) drawLose(ctx, S, L, now);

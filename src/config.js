@@ -202,6 +202,17 @@ export const CFG = {
     tutorialUntil: 2, // на этих уровнях показываем руку-подсказку
   },
 
+  // Особые уровни
+  special: {
+    hardFrom: 10, // каждый 10-й — «Сложный»: ходов ровно сколько в решении, награда ×hardReward
+    hardSlack: 0,
+    hardReward: 2,
+    bigFrom: 15, // 15, 25, 35… — «Большой»: 15 верёвок (с big6From — 18) на доске 7×9
+    big6From: 35,
+    bigScrambleMax: 20,
+    bigReward: 2,
+    bannerMs: 1700, // надпись «Сложный уровень» в начале
+  },
   introLockMs: 600, // карточку «Новое!» нельзя закрыть случайным тапом сразу
   // Новые механики: с какого уровня появляются (этап «Масштаб»)
   mechanics: {
@@ -351,6 +362,7 @@ export const CFG = {
       green: { main: '#2BCB8A', shade: '#1BB074', dark: '#0E7A4F' },
       coin: { main: '#FFCB3C', shade: '#F4AE1E', dark: '#C0820A' },
       wood: { main: '#EDBB7E', shade: '#D9A060', dark: '#A86B37' },
+      purple: { main: '#9D5CFF', shade: '#8446E8', dark: '#5A27B0' },
     },
     recess: '#EBDDC6', // утопленные места: полка, лоток буфера (как лунки доски)
     recessEdge: '#DCCAAE',

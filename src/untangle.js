@@ -159,21 +159,32 @@ export function applyMove(ropes, move, topZ) {
 
 // ---------- Генератор ----------
 
+// Особые уровни: каждый 10-й — сложный (без запаса ходов), 15, 25, 35… — большие (15–18 верёвок)
+export function specialOf(n) {
+  const X = CFG.special;
+  if (n >= X.hardFrom && n % 10 === 0) return 'hard';
+  if (n >= X.bigFrom && n % 10 === 5) return 'big';
+  return null;
+}
+
 export function untangleParams(n) {
   const base = levelParams(n);
+  const special = specialOf(n);
   // мало крупных верёвок: 3 → 6 → 9 → 12 (как в жанре — читаемо даже на маленьком экране)
   // на первых уровнях катушка на 1 верёвку — три верёвки трёх разных цветов
   const early = n <= U().threeUntil;
   const cap = early ? 1 : SPOOL_CAP;
-  const spools = early ? 3 : n <= U().sixUntil ? 2 : n <= U().nineUntil ? 3 : 4;
+  const spools = early ? 3 : special === 'big' ? (n >= CFG.special.big6From ? 6 : 5) : n <= U().sixUntil ? 2 : n <= U().nineUntil ? 3 : 4;
   const ropes = spools * cap;
   const colors = early ? 3 : Math.min(spools, Math.max(2, base.colors));
   const slots = Math.min(spools, 2);
-  const cols = ropes <= 3 ? 4 : ropes <= 6 ? 5 : ropes <= 9 ? 5 : 6;
-  const rows = ropes <= 3 ? 5 : ropes <= 6 ? 6 : ropes <= 9 ? 7 : 8;
+  const cols = ropes <= 3 ? 4 : ropes <= 6 ? 5 : ropes <= 9 ? 5 : ropes <= 12 ? 6 : 7;
+  const rows = ropes <= 3 ? 5 : ropes <= 6 ? 6 : ropes <= 9 ? 7 : ropes <= 12 ? 8 : 9;
   Object.assign(base, { spools, ropes, colors, slots, cap });
-  const scramble = Math.min(U().scrambleMax, Math.max(2, Math.round(ropes * (0.35 + Math.min(n, 30) * 0.015))));
-  const slack = n <= 3 ? 4 : n <= 10 ? 3 : 2;
+  const scrambleMax = special === 'big' ? CFG.special.bigScrambleMax : U().scrambleMax;
+  const scramble = Math.min(scrambleMax, Math.max(2, Math.round(ropes * (0.35 + Math.min(n, 30) * 0.015))));
+  // сложный — ходов ровно сколько в решении; большой — запас побольше
+  const slack = special === 'hard' ? CFG.special.hardSlack : special === 'big' ? 3 : n <= 3 ? 4 : n <= 10 ? 3 : 2;
   // камни: с уровня M.from, больше на больших досках
   const M = CFG.mechanics.stones;
   const stones = n >= M.from ? Math.min(M.max, M.min + Math.floor((n - M.from) / M.growEvery), Math.floor((cols * rows - ropes * 2) / 4)) : 0;
@@ -183,7 +194,7 @@ export function untangleParams(n) {
   // бомбы-фитили: верёвку надо распутать за N ходов
   const F = CFG.mechanics.fuses;
   const fuses = n >= F.from && (n - F.from) % F.every === 0 ? Math.min(F.max, 1 + Math.floor((n - F.from) / F.growEvery)) : 0;
-  return { ...base, cols, rows, scramble, slack, stones, locks, fuses };
+  return { ...base, cols, rows, scramble, slack, stones, locks, fuses, special };
 }
 
 function shuffle(rng, arr) {
@@ -370,7 +381,7 @@ export function generateUntangle(n) {
     // решение по настоящим правилам (брать можно только верхние верёвки)
     for (const r of ropes) touch(r);
     const locks = p.locks ? pickLocks(rng, ropes, p) : [];
-    const solution = greedySolve(ropes, p.cols, p.rows, 40, p.stoneKeys, locks);
+    const solution = greedySolve(ropes, p.cols, p.rows, 60, p.stoneKeys, locks);
     if (!solution || solution.length === 0) continue;
     // бомба вешается на верёвку, которая по решению снимается не первой; срок = её ход + небольшой запас
     let fuses = [];
@@ -390,6 +401,7 @@ export function generateUntangle(n) {
       stones,
       locks,
       fuses,
+      special: p.special,
       queue,
       slots: p.slots,
       bufferCap: p.bufferCap,
