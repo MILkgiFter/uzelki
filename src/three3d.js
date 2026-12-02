@@ -413,6 +413,9 @@ function buildLevel(S, L) {
   ground.receiveShadow = true;
   scene.add(ground);
 
+  // камни в лунках (механика «Камни»): серые булыжники с контуром
+  for (const q of S.level.stones || []) addStone(L.peg(q[0], q[1]), L);
+
   const ropes = new Map();
   const order = [...S.level.ropes].filter((r) => !S.removed.has(r.id)).sort((a, b) => a.z - b.z);
   const paths = new Map(order.map((rope) => [rope.id, ropePixels(rope, L)]));
@@ -451,6 +454,21 @@ function buildLevel(S, L) {
 
 // Гвоздик-«бублик»: глянцевое цветное кольцо с отверстием посередине и тёмным контуром
 // (lift — поднять над доской, когда в руке)
+function addStone(p, L) {
+  const R = L.cell * T().puckR * 1.05;
+  const geo = new THREE.DodecahedronGeometry(R, 1);
+  // чуть неровный: сплющен по высоте и вытянут вбок
+  const body = new THREE.Mesh(geo, toonMaterial(CFG.colors.stone));
+  body.scale.set(1.08, 0.95, 0.8);
+  body.rotation.z = (p[0] * 7.3 + p[1] * 3.1) % Math.PI;
+  body.position.set(p[0], -p[1], R * 0.5);
+  body.castShadow = true;
+  const out = new THREE.Mesh(geo, outlineMat());
+  out.scale.setScalar(1 + T().outline * 0.18);
+  body.add(out);
+  scene.add(body);
+}
+
 function addPuck(group, p, colorIdx, L, lift) {
   const w = L.ropeW;
   const Rp = L.cell * T().puckR;

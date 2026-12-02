@@ -1634,6 +1634,78 @@ function drawSettings(ctx, S, L) {
   }
 }
 
+// ---------- Карточка «Новое!» (первая встреча с механикой) ----------
+
+// Перенос текста по словам в пределах ширины
+function wrapLines(ctx, text, maxW) {
+  const out = [];
+  let line = '';
+  for (const w of text.split(' ')) {
+    const t = line ? line + ' ' + w : w;
+    if (ctx.measureText(t).width > maxW && line) {
+      out.push(line);
+      line = w;
+    } else line = t;
+  }
+  if (line) out.push(line);
+  return out;
+}
+
+// Значок механики для карточки
+function mechIcon(ctx, key, x, y, s) {
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = C.outline;
+  if (key === 'stones') {
+    // булыжник и перечёркнутое кольцо рядом
+    ctx.lineWidth = 3;
+    ctx.fillStyle = C.stone;
+    ctx.beginPath();
+    ctx.moveTo(x - s * 0.9, y + s * 0.2);
+    ctx.quadraticCurveTo(x - s * 0.95, y - s * 0.6, x - s * 0.2, y - s * 0.75);
+    ctx.quadraticCurveTo(x + s * 0.7, y - s * 0.85, x + s * 0.85, y - s * 0.05);
+    ctx.quadraticCurveTo(x + s * 0.95, y + s * 0.7, x, y + s * 0.72);
+    ctx.quadraticCurveTo(x - s * 0.8, y + s * 0.75, x - s * 0.9, y + s * 0.2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(x - s * 0.1, y - s * 0.05, s * 0.5, Math.PI * 1.1, Math.PI * 1.4);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawIntro(ctx, S, L, now) {
+  const M = CFG.mechanics[S.intro.key];
+  const a = Math.max(0, Math.min(1, (now - S.intro.at) / 260));
+  const top = L.H / 2 - 165;
+  const dy = card(ctx, L, a, top, 330);
+  ctx.save();
+  ctx.translate(0, dy);
+  const w = Math.min(320, L.W - 36);
+  // плашка «НОВОЕ!»
+  ctx.font = `900 14px ${FONT}`;
+  const bw = ctx.measureText('НОВОЕ!').width + 28;
+  toonRect(ctx, L.W / 2 - bw / 2, top - 14, bw, 28, 14, TOON.orange, { depth: 3, gloss: false });
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  inkText(ctx, 'НОВОЕ!', L.W / 2, top - 1, '#FFFFFF', 3.5);
+  mechIcon(ctx, S.intro.key, L.W / 2, top + 72, 34);
+  ctx.font = `900 28px ${FONT}`;
+  inkText(ctx, M.intro.title, L.W / 2, top + 140, TOON.orange.main, 5);
+  ctx.font = `700 15px ${FONT}`;
+  ctx.fillStyle = C.inkText;
+  const lines = wrapLines(ctx, M.intro.text, w - 48);
+  lines.forEach((ln, i) => ctx.fillText(ln, L.W / 2, top + 180 + i * 21));
+  const b = { x: L.W / 2 - 100, y: top + 330 - 66, w: 200, h: 46 };
+  pillButton(ctx, b, 'Понятно', { primary: true, enabled: now - S.intro.at > CFG.introLockMs });
+  ctx.restore();
+  ctx.globalAlpha = 1;
+}
+
 export function draw(ctx, S, L, now) {
   const { level, bank } = S;
   // при WebGL фон, доску и верёвки рисует glrender.js под этим канвасом
@@ -1762,6 +1834,7 @@ export function draw(ctx, S, L, now) {
 
   if (S.caption && now >= S.caption.from && now < S.caption.to) drawCaption(ctx, L, S.caption, now);
 
+  if (S.intro) drawIntro(ctx, S, L, now);
   if (S.won) drawWin(ctx, S, L, now);
   if (S.lost) drawLose(ctx, S, L, now);
   if (S.toast) drawToast(ctx, S, L, now);

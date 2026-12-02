@@ -27,6 +27,17 @@ export function ropesFoul(a, b) {
   return false;
 }
 
+// Верёвка проходит через камень (stones — Set ключей «c,r») — так нельзя, как и через чужой гвоздик
+export function overStone(rope, stones) {
+  if (!stones || !stones.size) return false;
+  const pa = ropePath(rope);
+  for (const k of stones) {
+    const q = k.split(',').map(Number);
+    if (pointPathDist(q, pa) < U().pegClear) return true;
+  }
+  return false;
+}
+
 // Точки пересечений между верёвками на доске (в клетках) — чтобы показать игроку узлы
 export function crossingPoints(ropes) {
   const out = [];
@@ -89,21 +100,25 @@ export function occupied(ropes) {
   return s;
 }
 
-export function isEmptyHole(ropes, q, cols, rows) {
+// stones — Set ключей «c,r» лунок с камнем (механика «Камни»): туда ставить нельзя
+export function isEmptyHole(ropes, q, cols, rows, stones = null) {
   if (q[0] < 0 || q[1] < 0 || q[0] >= cols || q[1] >= rows) return false;
+  if (stones && stones.has(key(q))) return false;
   return !occupied(ropes).has(key(q));
 }
 
+export const stoneSet = (level) => new Set((level.stones || []).map(key));
+
 // Можно ли поставить конец верёвки в лунку q: длина в пределах и никто не ляжет на чужой гвоздик
-export function canMoveTo(ropes, rope, end, q, cols, rows) {
-  if (!isEmptyHole(ropes, q, cols, rows)) return false;
+export function canMoveTo(ropes, rope, end, q, cols, rows, stones = null) {
+  if (!isEmptyHole(ropes, q, cols, rows, stones)) return false;
   const other = rope.pts[1 - end];
   const d = Math.hypot(q[0] - other[0], q[1] - other[1]);
   if (d < U().minLen || d > U().maxLen) return false;
   const from = rope.pts[end];
   rope.pts[end] = q;
   touch(rope);
-  const foul = ropes.some((o) => o.id !== rope.id && ropesFoul(rope, o));
+  const foul = overStone(rope, stones) || ropes.some((o) => o.id !== rope.id && ropesFoul(rope, o));
   rope.pts[end] = from;
   touch(rope);
   return !foul;
@@ -135,7 +150,10 @@ export function untangleParams(n) {
   Object.assign(base, { spools, ropes, colors, slots, cap });
   const scramble = Math.min(U().scrambleMax, Math.max(2, Math.round(ropes * (0.35 + Math.min(n, 30) * 0.015))));
   const slack = n <= 3 ? 4 : n <= 10 ? 3 : 2;
-  return { ...base, cols, rows, scramble, slack };
+  // камни: с уровня M.from, больше на больших досках
+  const M = CFG.mechanics.stones;
+  const stones = n >= M.from ? Math.min(M.max, M.min + Math.floor((n - M.from) / M.growEvery), Math.floor((cols * rows - ropes * 2) / 4)) : 0;
+  return { ...base, cols, rows, scramble, slack, stones };
 }
 
 function shuffle(rng, arr) {
@@ -146,10 +164,23 @@ function shuffle(rng, arr) {
   return arr;
 }
 
+// все лунки доски, кроме камней
 function allHoles(p) {
   const h = [];
-  for (let c = 0; c < p.cols; c++) for (let r = 0; r < p.rows; r++) h.push([c, r]);
+  for (let c = 0; c < p.cols; c++) for (let r = 0; r < p.rows; r++) if (!p.stoneKeys || !p.stoneKeys.has(key([c, r]))) h.push([c, r]);
   return h;
+}
+
+// Камни ставим в случайные лунки, не два рядом (иначе кусок доски «мёртвый»)
+function pickStones(rng, p) {
+  const out = [];
+  const cells = shuffle(rng, allHoles({ cols: p.cols, rows: p.rows }));
+  for (const q of cells) {
+    if (out.length >= p.stones) break;
+    if (out.some((o) => Math.abs(o[0] - q[0]) <= 1 && Math.abs(o[1] - q[1]) <= 1)) continue;
+    out.push(q);
+  }
+  return out;
 }
 
 // Распутанная раскладка: верёвки по одной, ни одного пересечения
@@ -172,7 +203,7 @@ function untangledLayout(rng, p) {
         const b = cand[Math.floor(rng() * cand.length)];
         const sag = (rng() < 0.5 ? -1 : 1) * (U().sagMin + rng() * (U().sagMax - U().sagMin));
         const rope = { id: i, pts: [a.slice(), b.slice()], sags: [sag], z: i, color: 0 };
-        if (ropes.every((o) => !ropesTangled(rope, o) && !ropesFoul(rope, o))) {
+        if (!overStone(rope, p.stoneKeys) && ropes.every((o) => !ropesTangled(rope, o) && !ropesFoul(rope, o))) {
           ropes.push(rope);
           placed = true;
         }
@@ -203,7 +234,7 @@ function scramble(rng, ropes, p) {
     const pool = free.length && rng() < 0.85 ? ropes.filter((r) => free.includes(r.id)) : ropes;
     const rope = pool[Math.floor(rng() * pool.length)];
     const end = rng() < 0.5 ? 0 : 1;
-    const targets = shuffle(rng, holes.filter((q) => canMoveTo(ropes, rope, end, q, p.cols, p.rows))).slice(0, 10);
+    const targets = shuffle(rng, holes.filter((q) => canMoveTo(ropes, rope, end, q, p.cols, p.rows, p.stoneKeys))).slice(0, 10);
     if (!targets.length) continue;
     let pick = targets[0];
     let best = -1;
@@ -227,12 +258,12 @@ function scramble(rng, ropes, p) {
 
 // Решатель по настоящим правилам: берём только верхние верёвки, ставим так, чтобы
 // запутанных стало как можно меньше; распутанные снимаются. Возвращает ходы или null.
-export function greedySolve(ropes0, cols, rows, maxSteps = 40) {
+export function greedySolve(ropes0, cols, rows, maxSteps = 40, stones = null) {
   let ropes = ropes0.map((r) => ({ ...r, pts: r.pts.map((q) => q.slice()), sags: (r.sags || []).slice() }));
   let z = Math.max(0, ...ropes.map((r) => r.z)) + 1;
   const moves = [];
   const holes = [];
-  for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) holes.push([c, r]);
+  for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) if (!stones || !stones.has(key([c, r]))) holes.push([c, r]);
   const tangledCount = (rs) => {
     let n = 0;
     for (const set of tangleMap(rs).values()) if (set.size) n++;
@@ -258,7 +289,7 @@ export function greedySolve(ropes0, cols, rows, maxSteps = 40) {
         const from = rope.pts[end];
         const oldZ = rope.z;
         for (const q of holes) {
-          if (!canMoveTo(ropes, rope, end, q, cols, rows)) continue;
+          if (!canMoveTo(ropes, rope, end, q, cols, rows, stones)) continue;
           rope.pts[end] = q;
           rope.z = z;
           touch(rope);
@@ -291,13 +322,15 @@ export function generateUntangle(n) {
   const p = untangleParams(n);
   const rng = makeRng(n * 104729 + 7);
   for (let attempt = 0; attempt < 30; attempt++) {
+    const stones = p.stones ? pickStones(rng, p) : [];
+    p.stoneKeys = new Set(stones.map(key));
     const ropes = untangledLayout(rng, p);
     if (!ropes) continue;
     const history = scramble(rng, ropes, p);
     if (freeRopes(ropes).length > 0 || history.length === 0) continue;
     // решение по настоящим правилам (брать можно только верхние верёвки)
     for (const r of ropes) touch(r);
-    const solution = greedySolve(ropes, p.cols, p.rows);
+    const solution = greedySolve(ropes, p.cols, p.rows, 40, p.stoneKeys);
     if (!solution || solution.length === 0) continue;
     const queue = paint(rng, ropes, p);
     return {
@@ -306,6 +339,7 @@ export function generateUntangle(n) {
       cols: p.cols,
       rows: p.rows,
       ropes,
+      stones,
       queue,
       slots: p.slots,
       bufferCap: p.bufferCap,

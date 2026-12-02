@@ -1,7 +1,7 @@
 // Ввод, состояние, игровой цикл.
 import { CFG } from './config.js';
 import { buildCrossings } from './level.js';
-import { generateUntangle, tangleMap, applyMove, canMoveTo, crossingPoints, isGrabbable, blockersAbove } from './untangle.js';
+import { generateUntangle, tangleMap, applyMove, canMoveTo, crossingPoints, isGrabbable, blockersAbove, stoneSet } from './untangle.js';
 import { createBank, cloneBank, reserve, arriveSpool, arriveBuffer, advance, canPlace, bankDone } from './spools.js';
 import { loadInventory, saveInventory, spend } from './boosters.js';
 import { makeFlyer, stepFlyer } from './physics.js';
@@ -69,6 +69,30 @@ let manualClock = null;
 let view = null;
 const clock = () => (manualClock ?? performance.now());
 
+// Карточка «Новое!»: первая встреча с механикой — один раз, потом запоминаем
+const SEEN_KEY = 'uzelki.seen';
+function seenIntros() {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(SEEN_KEY) || '[]'));
+  } catch {
+    return new Set();
+  }
+}
+const levelHas = (level, key) => (level[key] || []).length > 0;
+function pickIntro(level) {
+  if (query.has('demo')) return null;
+  const seen = seenIntros();
+  for (const key of Object.keys(CFG.mechanics)) if (levelHas(level, key) && !seen.has(key)) return { key, at: clock() };
+  return null;
+}
+function closeIntro() {
+  const seen = seenIntros();
+  seen.add(S.intro.key);
+  localStorage.setItem(SEEN_KEY, JSON.stringify([...seen]));
+  S.intro = null;
+  feedback(settings, 'click');
+}
+
 function loadLevel(n) {
   const level = generateUntangle(n);
   S = {
@@ -114,6 +138,7 @@ function loadLevel(n) {
     busy: false, // ждём рекламу/переход — ввод игнорируется
     gl: useGL,
   };
+  S.intro = pickIntro(level);
   localStorage.setItem(CFG.saveKey, String(n));
   resize();
   recompute();
@@ -126,6 +151,7 @@ const boardRopes = () => S.level.ropes.filter((r) => !S.removed.has(r.id));
 // Пересчитать пересечения (для «кто сверху» в 3D) и запутанность после изменений на доске
 function recompute() {
   S.crossings = buildCrossings(S.level.ropes);
+  S.stones = stoneSet(S.level);
   S.tangle = tangleMap(boardRopes());
   S.knots = crossingPoints(boardRopes()); // где узлы — показываем игроку
   S.boardStamp++;
@@ -268,7 +294,7 @@ function updatePreview() {
   const q = holeAt(d.hx ?? d.bx, d.hy ?? d.by);
   const same = q && q[0] === rope.pts[d.end][0] && q[1] === rope.pts[d.end][1];
   d.q = same ? null : q;
-  d.valid = !!(d.q && canMoveTo(boardRopes(), rope, d.end, d.q, S.level.cols, S.level.rows));
+  d.valid = !!(d.q && canMoveTo(boardRopes(), rope, d.end, d.q, S.level.cols, S.level.rows, S.stones));
   if (d.valid) {
     const from = rope.pts[d.end];
     rope.pts[d.end] = d.q;
@@ -290,7 +316,7 @@ function drop(now = clock()) {
     S.boardStamp++;
     return false;
   }
-  if (!canMoveTo(boardRopes(), rope, d.end, q, S.level.cols, S.level.rows)) {
+  if (!canMoveTo(boardRopes(), rope, d.end, q, S.level.cols, S.level.rows, S.stones)) {
     S.shakes.set(rope.id, now);
     feedback(settings, 'denied');
     S.boardStamp++;
@@ -556,6 +582,10 @@ function onTap(x, y) {
   const now = clock();
   if (S.showTaps) S.fx.push({ kind: 'ring', x, y, vx: 0, vy: 0, g: 0, r: 12, color: '#FFFFFF', t0: now, life: 480 });
   if (S.adShowing || S.busy) return;
+  if (S.intro) {
+    if (now - S.intro.at > CFG.introLockMs) closeIntro(); // случайный тап сразу не закрывает
+    return;
+  }
   if (S.shop.open) {
     onShopTap(x, y);
     return;
@@ -761,7 +791,9 @@ function render(now) {
 }
 
 const saved = parseInt(localStorage.getItem(CFG.saveKey) || '1', 10);
-loadLevel(Number.isFinite(saved) && saved > 0 ? saved : 1);
+// в режиме разработки ?level=N открывает нужный уровень (проверка механик)
+const devLevel = import.meta.env.DEV ? parseInt(query.get('level') || '', 10) : NaN;
+loadLevel(devLevel > 0 && !query.has('demo') ? devLevel : Number.isFinite(saved) && saved > 0 ? saved : 1);
 requestAnimationFrame(frame);
 // заставка уходит, когда 3D загружен и нарисован первый кадр; в демо и с ?nosplash её нет
 const nextFrames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));

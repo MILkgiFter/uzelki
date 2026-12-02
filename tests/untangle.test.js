@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { generateUntangle, tangleMap, freeRopes, applyMove, canMoveTo, ropesTangled, ropesFoul, occupied, crossingPoints, isGrabbable } from '../src/untangle.js';
+import { generateUntangle, tangleMap, freeRopes, applyMove, canMoveTo, ropesTangled, ropesFoul, occupied, crossingPoints, isGrabbable, overStone } from '../src/untangle.js';
 
 const clone = (level) => level.ropes.map((r) => ({ ...r, pts: r.pts.map((q) => q.slice()), sags: r.sags.slice() }));
 
@@ -90,5 +90,26 @@ describe('генератор распутывания', () => {
   it('карта запутанности симметрична', () => {
     const m = tangleMap(levels[10].ropes);
     for (const [id, s] of m) for (const o of s) expect(m.get(o).has(id)).toBe(true);
+  });
+});
+
+describe('камни', () => {
+  it('появляются с нужного уровня и не стоят под верёвками', () => {
+    expect(generateUntangle(5).stones.length).toBe(0);
+    for (const n of [12, 20, 30, 45]) {
+      const l = generateUntangle(n);
+      expect(l.stones.length, 'уровень ' + n).toBeGreaterThanOrEqual(2);
+      const occ = occupied(l.ropes);
+      for (const q of l.stones) expect(occ.has(q[0] + ',' + q[1])).toBe(false);
+      const st = new Set(l.stones.map((q) => q[0] + ',' + q[1]));
+      for (const r of l.ropes) expect(overStone(r, st), 'верёвка через камень, уровень ' + n).toBe(false);
+    }
+  });
+  it('на камень ставить нельзя, а решение уровня камни обходит', () => {
+    const l = generateUntangle(20);
+    const st = new Set(l.stones.map((q) => q[0] + ',' + q[1]));
+    for (const m of l.solution) expect(st.has(m.to[0] + ',' + m.to[1]), 'ход на камень').toBe(false);
+    const r = l.ropes[0];
+    expect(canMoveTo(l.ropes, r, 0, l.stones[0], l.cols, l.rows, st)).toBe(false);
   });
 });
