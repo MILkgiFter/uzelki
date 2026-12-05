@@ -100,6 +100,15 @@ const RU = {
   'product.coins_big.desc': '3 500 монет',
   'product.coins_huge.title': 'Сундук монет',
   'product.coins_huge.desc': '9 000 монет',
+  'product.starter_offer.title': 'Спецпредложение',
+  'product.starter_offer.desc': 'Стартовый набор со скидкой',
+  'offer.title': 'Спецпредложение!',
+  'offer.noAds': 'Навсегда без рекламы',
+  'offer.coins': '{n} монет',
+  'offer.boosters': 'По {n} каждого бустера',
+  'offer.left': 'Осталось {t}',
+  'offer.buy': 'Забрать за {p}',
+  'offer.later': 'Не сейчас',
 };
 
 const EN = {
@@ -201,6 +210,15 @@ const EN = {
   'product.coins_big.desc': '3,500 coins',
   'product.coins_huge.title': 'Chest of Coins',
   'product.coins_huge.desc': '9,000 coins',
+  'product.starter_offer.title': 'Special Offer',
+  'product.starter_offer.desc': 'Starter Pack at a discount',
+  'offer.title': 'Special Offer!',
+  'offer.noAds': 'No ads, forever',
+  'offer.coins': '{n} coins',
+  'offer.boosters': '{n} of each booster',
+  'offer.left': 'Ends in {t}',
+  'offer.buy': 'Get it for {p}',
+  'offer.later': 'Not now',
 };
 
 const DICT = { ru: RU, en: EN };

@@ -10,7 +10,9 @@ let store = null;
 let api = null; // { deliver(productId), onChange() }
 let mode = 'none';
 
-const DEV_PRICES = { starter_pack: '199 ₽', no_ads: '149 ₽', coins_small: '79 ₽', coins_big: '299 ₽', coins_huge: '599 ₽' };
+const DEV_PRICES = {
+  starter_pack: '199 ₽', no_ads: '149 ₽', coins_small: '79 ₽', coins_big: '299 ₽', coins_huge: '599 ₽', starter_offer: '99 ₽',
+};
 
 // id выданных транзакций — чтобы одна покупка не выдалась дважды (переживают перезапуск)
 function loadDone() {
@@ -96,15 +98,28 @@ export async function initShop(a, { dev = false } = {}) {
   return mode;
 }
 
-// Для окна магазина: цена из стора, куплен ли разовый товар
-export function shopItems(noAds) {
-  return CFG.products.map((p) => {
-    const sp = store?.get(p.id);
-    const isOwned = p.type === 'non' && (owned.has(p.id) || !!sp?.owned || (p.id === 'no_ads' && noAds));
-    const price = mode === 'dev' ? DEV_PRICES[p.id] : sp?.pricing?.price || '';
-    const available = mode === 'dev' || !!sp?.canPurchase || !!sp?.getOffer?.();
-    return { ...p, price, owned: isOwned, available };
-  });
+const isOwnedId = (id) => owned.has(id) || !!store?.get(id)?.owned;
+
+// Стартовый набор и спецпредложение — одно и то же: купил одно — второе не нужно
+const twins = () => [CFG.offer.product, CFG.offer.instead];
+export const starterOwned = () => twins().some(isOwnedId);
+
+// Товар для окна: цена из стора, куплен ли, можно ли купить
+export function productItem(id, noAds = false) {
+  const p = CFG.products.find((x) => x.id === id);
+  const sp = store?.get(id);
+  const isOwned =
+    p.type === 'non' && (isOwnedId(id) || (twins().includes(id) && starterOwned()) || (id === 'no_ads' && noAds));
+  const price = mode === 'dev' ? DEV_PRICES[id] : sp?.pricing?.price || '';
+  const available = mode === 'dev' || !!sp?.canPurchase || !!sp?.getOffer?.();
+  return { ...p, price, owned: isOwned, available };
+}
+
+// Для окна магазина. offerOn — идёт акция: вместо стартового набора показываем акционный
+export function shopItems(noAds, offerOn = false) {
+  return CFG.products
+    .filter((p) => !p.offer)
+    .map((p) => productItem(offerOn && p.id === CFG.offer.instead ? CFG.offer.product : p.id, noAds));
 }
 
 export async function buy(id) {

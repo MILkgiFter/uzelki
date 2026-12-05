@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   loadCoins, saveCoins, winReward, buyBoosterWithCoins, noAdsBought, setNoAds,
   adStats, bumpAdStat, coinAdsLeft, shouldInterstitial, grantsFor, applyGrant,
+  loadPlaySec, addPlaySec, offerShownAt, markOfferShown, shouldShowOffer, offerLeftSec, offerQuiet, formatLeft,
 } from '../src/economy.js';
 import { CFG } from '../src/config.js';
 
@@ -59,6 +60,45 @@ describe('реклама', () => {
     expect(shouldInterstitial({ ...ok, session: A.sessionGraceSec - 1 })).toBe(false);
     expect(shouldInterstitial({ ...ok, today: A.dailyCap })).toBe(false);
     expect(shouldInterstitial({ ...ok, noAds: true })).toBe(false);
+  });
+  it('мягкое начало: не пока наиграно мало и не сразу после акции', () => {
+    expect(shouldInterstitial({ ...ok, played: A.minPlaySec - 1 })).toBe(false);
+    expect(shouldInterstitial({ ...ok, played: A.minPlaySec })).toBe(true);
+    expect(shouldInterstitial({ ...ok, quiet: true })).toBe(false);
+  });
+});
+
+describe('спецпредложение', () => {
+  const O = CFG.offer;
+  const ready = { level: O.fromLevel, played: O.minPlaySec, shownAt: null, owned: false };
+  it('показывается один раз, когда игрок втянулся', () => {
+    expect(shouldShowOffer(ready)).toBe(true);
+    expect(shouldShowOffer({ ...ready, level: O.fromLevel - 1 })).toBe(false);
+    expect(shouldShowOffer({ ...ready, played: O.minPlaySec - 1 })).toBe(false);
+    expect(shouldShowOffer({ ...ready, shownAt: 1 })).toBe(false);
+    expect(shouldShowOffer({ ...ready, owned: true })).toBe(false);
+  });
+  it('таймер, пауза рекламы и хранение', () => {
+    const st = memStorage();
+    expect(offerShownAt(st)).toBe(null);
+    markOfferShown(st, 1000);
+    expect(offerShownAt(st)).toBe(1000);
+    expect(offerLeftSec(1000, 1000)).toBe(O.durationSec);
+    expect(offerLeftSec(1000, 1000 + O.durationSec * 1000)).toBe(0);
+    expect(offerLeftSec(null, 5)).toBe(0);
+    expect(offerQuiet(1000, 1000 + 1000)).toBe(true);
+    expect(offerQuiet(1000, 1000 + CFG.ads.afterOfferQuietSec * 1000)).toBe(false);
+    expect(formatLeft(86399)).toBe('23:59:59');
+    expect(formatLeft(65)).toBe('0:01:05');
+  });
+  it('наигранное время копится', () => {
+    const st = memStorage();
+    expect(loadPlaySec(st)).toBe(0);
+    addPlaySec(st, 5);
+    expect(addPlaySec(st, 5)).toBe(10);
+  });
+  it('акционный набор даёт то же, что стартовый', () => {
+    expect(grantsFor(O.product)).toEqual(grantsFor(O.instead));
   });
 });
 

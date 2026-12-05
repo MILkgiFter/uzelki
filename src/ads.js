@@ -6,7 +6,9 @@
 // Ошибки рекламы никогда не ломают игру: не загрузилась — просто нет награды.
 import { Capacitor } from '@capacitor/core';
 import { CFG } from './config.js';
-import { shouldInterstitial, adStats, bumpAdStat, dayIndex, noAdsBought } from './economy.js';
+import {
+  shouldInterstitial, adStats, bumpAdStat, dayIndex, noAdsBought, loadPlaySec, offerShownAt, offerQuiet,
+} from './economy.js';
 
 let provider = null;
 let onState = () => {};
@@ -185,6 +187,8 @@ export async function betweenLevels(level, storage = localStorage) {
     session: (now - startedAt) / 1000,
     today: adStats(storage, day).inter,
     noAds: noAdsBought(storage),
+    played: loadPlaySec(storage),
+    quiet: offerQuiet(offerShownAt(storage), Date.now()),
   });
   if (!ok) return false;
   sinceInter = 0;

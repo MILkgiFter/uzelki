@@ -8,13 +8,14 @@ import { loadInventory, saveInventory, spend } from './boosters.js';
 import { makeFlyer, stepFlyer } from './physics.js';
 import { loadSettings, saveSettings, feedback, unlockAudio, silence, setMusic } from './sound.js';
 import { initGL, resizeGL, renderGL, glReady, setGLStyle } from './glrender.js';
-import { computeLayout, draw, hitRope, ropePixels, cardButtons, winButtonsTop, loseButtonsTop, shopLayout } from './render.js';
+import { computeLayout, draw, hitRope, ropePixels, cardButtons, winButtonsTop, loseButtonsTop, shopLayout, offerLayout } from './render.js';
 import {
   loadCoins, saveCoins, winReward, buyBoosterWithCoins, noAdsBought, setNoAds,
   coinAdsLeft, bumpAdStat, dayIndex, grantsFor, applyGrant,
+  addPlaySec, loadPlaySec, offerShownAt, markOfferShown, shouldShowOffer, offerLeftSec,
 } from './economy.js';
 import { initAds, adsAvailable, adProvider, showRewarded, betweenLevels, markGameReady, platformLang } from './ads.js';
-import { initShop, shopAvailable, shopItems, buy, restore } from './shop.js';
+import { initShop, shopAvailable, shopItems, productItem, starterOwned, buy, restore } from './shop.js';
 import { runSplash } from './splash.js';
 import { starsFor, saveStars, loadStars, bumpMaxLevel, loadMaxLevel, dailyState, completeDaily, dailyReward, dailyLevel } from './progress.js';
 import { mapLayout } from './render.js';
@@ -532,9 +533,49 @@ function addCoins(n) {
   saveCoins(localStorage, player.coins);
 }
 
+// ---------- Спецпредложение ----------
+// offerAt — когда показали окно (мс, хранится); offerWin — открытое окно (живёт поверх смены уровня)
+let offerAt = offerShownAt(localStorage);
+let offerWin = null;
+const offerLeft = () => (starterOwned() ? 0 : offerLeftSec(offerAt, Date.now()));
+
+function offerItems() {
+  return { item: productItem(CFG.offer.product, player.noAds), old: productItem(CFG.offer.instead, player.noAds) };
+}
+
+function openOffer() {
+  offerWin = { openedAt: clock(), ...offerItems() };
+  feedback(settings, 'coin');
+}
+
+// После пройденного уровня: пора ли показать акцию (тогда без рекламы между уровнями)
+function maybeOffer(n) {
+  if (!shopAvailable() || query.has('demo')) return false;
+  if (!shouldShowOffer({ level: n, played: loadPlaySec(localStorage), shownAt: offerAt, owned: starterOwned() })) return false;
+  offerAt = Date.now();
+  markOfferShown(localStorage, offerAt);
+  return true;
+}
+
+async function onOfferTap(x, y) {
+  const o = offerLayout(L);
+  const lx = (x - o.ox) / o.k;
+  const ly = (y - o.oy) / o.k;
+  if (inRect(lx, ly, o.buy)) {
+    if (!offerWin.item.available) return;
+    feedback(settings, 'click');
+    await buy(CFG.offer.product);
+    return;
+  }
+  if (inRect(lx, ly, o.later) || Math.hypot(lx - o.close.x, ly - o.close.y) < 24 || lx < 0 || ly < 0 || lx > o.w || ly > o.h) {
+    offerWin = null;
+    feedback(settings, 'click');
+  }
+}
+
 function shopState() {
   return {
-    items: shopAvailable() ? shopItems(player.noAds) : [],
+    items: shopAvailable() ? shopItems(player.noAds, offerLeft() > 0) : [],
     freeAvailable: adsAvailable(),
     coinAdsLeft: coinAdsLeft(localStorage, today()),
   };
@@ -548,6 +589,7 @@ function openShop() {
 
 function refreshShop() {
   if (S && S.shop.open) Object.assign(S.shop, shopState());
+  if (offerWin) Object.assign(offerWin, offerItems());
 }
 
 // Выдача покупки (магазин вызывает один раз на транзакцию)
@@ -557,6 +599,7 @@ function deliver(productId) {
   saveCoins(localStorage, player.coins);
   saveInventory(localStorage, inv);
   if (g.noAds) setNoAds(localStorage);
+  if (productId === CFG.offer.product || productId === CFG.offer.instead) offerWin = null;
   if (S) {
     toast(tr('toast.purchased'));
     feedback(settings, 'coin');
@@ -606,6 +649,11 @@ async function claimWin(withAd) {
     return;
   }
   const n = S.level.n;
+  if (maybeOffer(n)) {
+    loadLevel(n + 1);
+    openOffer();
+    return;
+  }
   await betweenLevels(n);
   loadLevel(n + 1);
 }
@@ -670,6 +718,10 @@ function onTap(x, y) {
   const now = clock();
   if (S.showTaps) S.fx.push({ kind: 'ring', x, y, vx: 0, vy: 0, g: 0, r: 12, color: '#FFFFFF', t0: now, life: 480 });
   if (S.adShowing || S.busy) return;
+  if (offerWin) {
+    onOfferTap(x, y);
+    return;
+  }
   if (S.intro) {
     if (now - S.intro.at > CFG.introLockMs) closeIntro(); // случайный тап сразу не закрывает
     return;
@@ -930,6 +982,8 @@ function render(now) {
     if (S.gl) renderGL(S, L, now);
   }
   S.mapView = map ? { ...mapInfo(), scroll: map.scroll } : null;
+  S.offerWin = offerWin;
+  S.offerLeft = offerWin || S.shop.open ? offerLeft() : 0;
   // страховка: если прошлый кадр упал посреди рисования, сдвиг и прозрачность не «прилипают»
   ctx.setTransform(canvas.width / L.W, 0, 0, canvas.height / L.H, 0, 0);
   ctx.globalAlpha = 1;
@@ -946,6 +1000,10 @@ const nextFrames = () => new Promise((r) => requestAnimationFrame(() => requestA
 runSplash({ ready: (threeReady || Promise.resolve()).then(nextFrames), skip: query.has('demo') || query.has('nosplash') }).then(markGameReady);
 initAds({ onAdState, dev: import.meta.env.DEV }).then(() => applyPlatformLang(platformLang()));
 initShop({ deliver, onChange: refreshShop }, { dev: import.meta.env.DEV });
+// наигранное время: копится, пока игра на экране (для акции и мягкого начала рекламы)
+setInterval(() => {
+  if (!document.hidden && !query.has('demo')) addPlaySec(localStorage, CFG.economy.playTickSec);
+}, CFG.economy.playTickSec * 1000);
 
 // Переключатель стилей (только разработка, ?styles) — сравнить варианты графики
 if (import.meta.env.DEV && query.has('styles')) {
@@ -985,6 +1043,8 @@ if (import.meta.env.DEV) {
     settings,
     openShop,
     onShopTap,
+    openOffer,
+    onOfferTap,
     doMove,
     tryGrab,
     dragTo,

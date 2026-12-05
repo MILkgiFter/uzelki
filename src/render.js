@@ -4,6 +4,7 @@ import { t as tr, getLang } from './i18n.js';
 import { makeRng, ropePath } from './level.js';
 import { chapterOf, chapterTitle, totalStars } from './progress.js';
 import { specialOf } from './untangle.js';
+import { formatLeft } from './economy.js';
 
 const C = CFG.colors;
 const FONT = 'ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif';
@@ -1069,6 +1070,104 @@ export function shopLayout(L, shop) {
   return { ox: (L.W - w * k) / 2, oy: Math.max(12, (L.H - h * k) / 2), k, w, h, rows, heads, close: { x: w - 28, y: 30, r: 18 } };
 }
 
+// Окно спецпредложения (локальные координаты, масштаб k под экран)
+export function offerLayout(L) {
+  const w = Math.min(360, L.W - 32);
+  const h = 452;
+  const k = Math.min(1, (L.H - 24) / h);
+  return {
+    w, h, k,
+    ox: (L.W - w * k) / 2,
+    oy: Math.max(12, (L.H - h * k) / 2),
+    close: { x: w - 28, y: 30, r: 18 },
+    lines: [158, 200, 242].map((y) => ({ x: 24, y, w: w - 48, h: 36 })),
+    buy: { x: 28, y: 342, w: w - 56, h: 52 },
+    later: { x: w / 2 - 80, y: 404, w: 160, h: 36 },
+  };
+}
+
+function drawOffer(ctx, S, L, now) {
+  const o = offerLayout(L);
+  const W = S.offerWin;
+  const a = Math.max(0, Math.min(1, (now - W.openedAt) / 260));
+  ctx.globalAlpha = a * 0.65;
+  ctx.fillStyle = C.overlay;
+  ctx.fillRect(0, 0, L.W, L.H);
+  ctx.globalAlpha = a;
+  ctx.save();
+  ctx.translate(o.ox, o.oy + (1 - easeBack(a)) * 30);
+  ctx.scale(o.k, o.k);
+  toonRect(ctx, 0, 0, o.w, o.h, 26, TOON.cream, { depth: 6, ink: 3, gloss: false });
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  // заголовок ужимается, чтобы не налезать на крестик
+  let fs = 26;
+  ctx.font = `900 ${fs}px ${FONT}`;
+  while (fs > 16 && ctx.measureText(tr('offer.title')).width > o.w - 112) ctx.font = `900 ${--fs}px ${FONT}`;
+  inkText(ctx, tr('offer.title'), o.w / 2, 36, TOON.red.main, 5);
+  roundButton(ctx, o.close.x, o.close.y, 16, false);
+  ctx.strokeStyle = C.outline;
+  ctx.lineWidth = 2.6;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(o.close.x - 5, o.close.y - 5);
+  ctx.lineTo(o.close.x + 5, o.close.y + 5);
+  ctx.moveTo(o.close.x + 5, o.close.y - 5);
+  ctx.lineTo(o.close.x - 5, o.close.y + 5);
+  ctx.stroke();
+  // звезда с бейджем скидки, слегка «дышит»
+  const pulse = 1 + 0.04 * Math.sin(now / 260);
+  toonCircle(ctx, o.w / 2, 98, 34 * pulse, TOON.orange, { depth: 4 });
+  ctx.font = `900 34px ${FONT}`;
+  inkText(ctx, '★', o.w / 2, 100, '#FFFFFF', 4);
+  badge(ctx, o.w / 2 + 34, 76, '−' + CFG.offer.discount + '%', TOON.red);
+  // что внутри
+  const g = CFG.products.find((p) => p.id === CFG.offer.product).grant;
+  const rows = [
+    { draw: (x, y) => { toonCircle(ctx, x, y, 14, TOON.red, { depth: 2 }); ctx.font = `900 10px ${FONT}`; inkText(ctx, 'AD', x, y + 1, '#FFFFFF', 2); }, text: tr('offer.noAds') },
+    { draw: (x, y) => drawCoin(ctx, x, y, 13), text: tr('offer.coins', { n: g.coins }) },
+    { draw: (x, y) => icon(ctx, 'undo', x, y, 0.7, C.outline), text: tr('offer.boosters', { n: g.undo }) },
+  ];
+  rows.forEach((r, i) => {
+    const b = o.lines[i];
+    ctx.fillStyle = C.recess;
+    rrect(ctx, b.x, b.y, b.w, b.h, 12);
+    ctx.fill();
+    r.draw(b.x + 24, b.y + b.h / 2);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = C.text;
+    ctx.font = `800 15px ${FONT}`;
+    ctx.fillText(fitText(ctx, r.text, b.w - 56), b.x + 48, b.y + b.h / 2 + 1);
+  });
+  // цены: старая зачёркнута, таймер
+  ctx.textAlign = 'center';
+  if (W.old.price) {
+    ctx.font = `700 16px ${FONT}`;
+    ctx.fillStyle = C.textSoft;
+    const tw = ctx.measureText(W.old.price).width;
+    ctx.fillText(W.old.price, o.w / 2, 296);
+    ctx.strokeStyle = TOON.red.main;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(o.w / 2 - tw / 2 - 4, 297);
+    ctx.lineTo(o.w / 2 + tw / 2 + 4, 295);
+    ctx.stroke();
+  }
+  ctx.font = `800 14px ${FONT}`;
+  ctx.fillStyle = C.inkText;
+  ctx.fillText(tr('offer.left', { t: formatLeft(S.offerLeft) }), o.w / 2, 322);
+  pillButton(ctx, o.buy, W.item.owned ? tr('shop.owned') : tr('offer.buy', { p: W.item.price || '—' }), {
+    primary: true,
+    enabled: W.item.available && !W.item.owned,
+  });
+  ctx.font = `700 15px ${FONT}`;
+  ctx.fillStyle = C.textSoft;
+  ctx.textAlign = 'center';
+  ctx.fillText(tr('offer.later'), o.w / 2, o.later.y + o.later.h / 2);
+  ctx.restore();
+  ctx.globalAlpha = 1;
+}
+
 function rowIconCircle(ctx, x, y, col) {
   toonCircle(ctx, x, y, 19, col, { depth: 3 });
 }
@@ -1151,17 +1250,18 @@ function drawShop(ctx, S, L, now) {
         ctx.moveTo(r.x + 18, cy + 12);
         ctx.lineTo(r.x + 42, cy - 12);
         ctx.stroke();
-      } else if (it.id === 'starter_pack') {
-        rowIconCircle(ctx, r.x + 30, cy, TOON.orange);
+      } else if (it.id === 'starter_pack' || it.id === CFG.offer.product) {
+        rowIconCircle(ctx, r.x + 30, cy, it.offer ? TOON.red : TOON.orange);
         ctx.font = `900 18px ${FONT}`;
         ctx.textAlign = 'center';
         inkText(ctx, '★', r.x + 30, cy + 1, '#FFFFFF', 3);
+        if (it.offer && !it.owned) badge(ctx, r.x + 46, r.y + 10, '−' + CFG.offer.discount + '%', TOON.red);
       } else {
         const n = it.id === 'coins_small' ? 1 : it.id === 'coins_big' ? 2 : 3;
         for (let i = 0; i < n; i++) drawCoin(ctx, r.x + 30 + (i - (n - 1) / 2) * 7, cy - i * 3 + (n - 1), 14);
       }
       title = tr('product.' + it.id + '.title');
-      sub = tr('product.' + it.id + '.desc');
+      sub = it.offer && !it.owned ? tr('offer.left', { t: formatLeft(S.offerLeft) }) : tr('product.' + it.id + '.desc');
       if (it.owned) pillButton(ctx, btn, tr('shop.owned'), { enabled: false });
       else pillButton(ctx, btn, it.price || '—', { primary: true, enabled: it.available });
     }
@@ -2170,5 +2270,6 @@ export function draw(ctx, S, L, now) {
   if (S.toast) drawToast(ctx, S, L, now);
   if (S.mapView) drawMap(ctx, S, L, now);
   if (S.shop.open) drawShop(ctx, S, L, now);
+  if (S.offerWin) drawOffer(ctx, S, L, now);
   if (S.adShowing) drawAdOverlay(ctx, S, L);
 }

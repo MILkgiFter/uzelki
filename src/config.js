@@ -112,6 +112,8 @@ export const CFG = {
     adStatsKey: 'uzelki.adstats',
     txKey: 'uzelki.txDone',
     ownedKey: 'uzelki.owned',
+    playKey: 'uzelki.playSec', // сколько секунд всего наиграно (для акции и мягкого начала рекламы)
+    playTickSec: 5,
     startCoins: 100,
     winBase: 10, // монет за уровень
     winPer10: 2, // +2 за каждые 10 уровней
@@ -124,9 +126,11 @@ export const CFG = {
   // Реклама: за награду — всегда по желанию; между уровнями — редко (правила из «Стрелок»)
   ads: {
     devAdMs: 1500, // длительность тестовой рекламы в режиме разработки
-    interstitialFrom: 8, // не раньше этого уровня
-    interstitialEvery: 3, // не чаще раза в столько уровней
-    interstitialMinSec: 120, // и не чаще раза в столько секунд
+    interstitialFrom: 15, // не раньше этого уровня
+    interstitialEvery: 4, // не чаще раза в столько уровней
+    interstitialMinSec: 180, // и не чаще раза в столько секунд
+    minPlaySec: 600, // и не раньше, чем наиграно 10 минут всего
+    afterOfferQuietSec: 3600, // после окна спецпредложения час без рекламы между уровнями
     sessionGraceSec: 90, // первые полторы минуты — без рекламы между уровнями
     dailyCap: 15,
     // AdMob (Android), приложение «Knots». testing: true — тестовая реклама Google
@@ -144,7 +148,20 @@ export const CFG = {
     { id: 'coins_small', type: 'cons', grant: { coins: 600 } },
     { id: 'coins_big', type: 'cons', grant: { coins: 3500 } },
     { id: 'coins_huge', type: 'cons', grant: { coins: 9000 } },
+    // спецпредложение: то же, что стартовый набор, дешевле; продаётся только пока идёт таймер
+    { id: 'starter_offer', type: 'non', offer: true, grant: { noAds: true, coins: 500, undo: 5, slot: 5, scissors: 5 } },
   ],
+
+  // Окно спецпредложения: один раз, когда игрок втянулся
+  offer: {
+    key: 'uzelki.offer',
+    product: 'starter_offer',
+    instead: 'starter_pack', // обычный товар, который оно заменяет в магазине
+    fromLevel: 10, // показать после этого уровня
+    minPlaySec: 900, // и не раньше 15 минут игры
+    durationSec: 86400, // таймер — сутки
+    discount: 50, // для надписи «−50%»
+  },
 
   // Сложность = доля проигрышей при случайных тапах. Человек играет лучше случайного.
   difficulty: {

@@ -86,12 +86,64 @@ export function coinAdsLeft(storage, day) {
 
 // Показывать ли рекламу между уровнями.
 // level — пройденный уровень; since — уровней с прошлой; secs — секунд с прошлой рекламы;
-// session — секунд с запуска; today — показов сегодня; noAds — куплено «Без рекламы»
-export function shouldInterstitial({ level, since, secs = Infinity, session = Infinity, today = 0, noAds = false }) {
+// session — секунд с запуска; today — показов сегодня; noAds — куплено «Без рекламы»;
+// played — секунд наиграно всего; quiet — сейчас пауза после окна спецпредложения
+export function shouldInterstitial({
+  level, since, secs = Infinity, session = Infinity, today = 0, noAds = false, played = Infinity, quiet = false,
+}) {
   const A = CFG.ads;
-  if (noAds || level < A.interstitialFrom) return false;
+  if (noAds || quiet || level < A.interstitialFrom || played < A.minPlaySec) return false;
   if (session < A.sessionGraceSec || today >= A.dailyCap) return false;
   return since >= A.interstitialEvery && secs >= A.interstitialMinSec;
+}
+
+// ---------- Наигранное время ----------
+
+export function loadPlaySec(storage) {
+  const v = readJSON(storage, E().playKey, 0);
+  return Number.isFinite(v) && v > 0 ? v : 0;
+}
+
+export function addPlaySec(storage, sec) {
+  const v = loadPlaySec(storage) + sec;
+  writeJSON(storage, E().playKey, v);
+  return v;
+}
+
+// ---------- Спецпредложение ----------
+// Хранится только время показа окна (мс). Таймер считается от него.
+
+export function offerShownAt(storage) {
+  const v = readJSON(storage, CFG.offer.key, null);
+  return v && Number.isFinite(v.shownAt) ? v.shownAt : null;
+}
+
+export function markOfferShown(storage, now) {
+  writeJSON(storage, CFG.offer.key, { shownAt: now });
+}
+
+// Показать окно сейчас? Один раз, после fromLevel и minPlaySec, если набор ещё не куплен
+export function shouldShowOffer({ level, played, shownAt, owned = false }) {
+  const O = CFG.offer;
+  return shownAt === null && !owned && level >= O.fromLevel && played >= O.minPlaySec;
+}
+
+// Сколько секунд осталось у акции (0 — не идёт или закончилась)
+export function offerLeftSec(shownAt, now) {
+  if (shownAt === null) return 0;
+  return Math.max(0, Math.ceil((shownAt + CFG.offer.durationSec * 1000 - now) / 1000));
+}
+
+// Пауза в рекламе после окна акции
+export function offerQuiet(shownAt, now) {
+  return shownAt !== null && now - shownAt < CFG.ads.afterOfferQuietSec * 1000;
+}
+
+// 86399 → «23:59:59»
+export function formatLeft(sec) {
+  const s = Math.max(0, Math.floor(sec));
+  const p = (n) => String(n).padStart(2, '0');
+  return `${Math.floor(s / 3600)}:${p(Math.floor((s % 3600) / 60))}:${p(s % 60)}`;
 }
 
 // ---------- Товары за реальные деньги ----------
