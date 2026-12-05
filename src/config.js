@@ -129,11 +129,11 @@ export const CFG = {
     interstitialMinSec: 120, // и не чаще раза в столько секунд
     sessionGraceSec: 90, // первые полторы минуты — без рекламы между уровнями
     dailyCap: 15,
-    // AdMob (Android). Тестовые id Google; настоящие подставить перед выпуском
+    // AdMob (Android), приложение «Knots». testing: true — тестовая реклама Google
     admob: {
-      testing: true,
-      rewardedId: 'ca-app-pub-3940256099942544/5224354917',
-      interstitialId: 'ca-app-pub-3940256099942544/1033173712',
+      testing: false,
+      rewardedId: 'ca-app-pub-7222055770291725/6682088601',
+      interstitialId: 'ca-app-pub-7222055770291725/7874529584',
     },
   },
 
