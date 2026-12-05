@@ -73,13 +73,25 @@ function loadScript(src) {
   });
 }
 
+// Яндекс Игры требуют сообщить «игра готова», когда игрок уже может играть (после заставки)
+let gameIsReady = false;
+export function markGameReady() {
+  gameIsReady = true;
+  window.__ysdk?.features?.LoadingAPI?.ready?.();
+}
+
+// Язык из настроек Яндекса (ru/en…), если площадка Яндекс
+export function platformLang() {
+  return window.__ysdk?.environment?.i18n?.lang || null;
+}
+
 async function yandexProvider() {
   if (!onYandexHost()) return null;
   try {
     if (!window.YaGames) await loadScript('/sdk.js');
     const ysdk = await window.YaGames.init();
-    ysdk.features?.LoadingAPI?.ready?.();
     window.__ysdk = ysdk;
+    if (gameIsReady) ysdk.features?.LoadingAPI?.ready?.();
     return {
       name: 'yandex',
       rewarded: () =>

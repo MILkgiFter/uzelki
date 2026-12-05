@@ -1,6 +1,6 @@
 // Ввод, состояние, игровой цикл.
 import { CFG } from './config.js';
-import { t as tr, getLang, setLang, LANGS } from './i18n.js';
+import { t as tr, getLang, setLang, LANGS, applyPlatformLang } from './i18n.js';
 import { buildCrossings } from './level.js';
 import { generateUntangle, tangleMap, applyMove, canMoveTo, crossingPoints, isGrabbable, blockersAbove, boardOf, lockLeft } from './untangle.js';
 import { createBank, cloneBank, reserve, arriveSpool, arriveBuffer, advance, canPlace, bankDone } from './spools.js';
@@ -13,7 +13,7 @@ import {
   loadCoins, saveCoins, winReward, buyBoosterWithCoins, noAdsBought, setNoAds,
   coinAdsLeft, bumpAdStat, dayIndex, grantsFor, applyGrant,
 } from './economy.js';
-import { initAds, adsAvailable, adProvider, showRewarded, betweenLevels } from './ads.js';
+import { initAds, adsAvailable, adProvider, showRewarded, betweenLevels, markGameReady, platformLang } from './ads.js';
 import { initShop, shopAvailable, shopItems, buy, restore } from './shop.js';
 import { runSplash } from './splash.js';
 import { starsFor, saveStars, loadStars, bumpMaxLevel, loadMaxLevel, dailyState, completeDaily, dailyReward, dailyLevel } from './progress.js';
@@ -943,8 +943,8 @@ loadLevel(devLevel > 0 && !query.has('demo') ? devLevel : Number.isFinite(saved)
 requestAnimationFrame(frame);
 // заставка уходит, когда 3D загружен и нарисован первый кадр; в демо и с ?nosplash её нет
 const nextFrames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-runSplash({ ready: (threeReady || Promise.resolve()).then(nextFrames), skip: query.has('demo') || query.has('nosplash') });
-initAds({ onAdState, dev: import.meta.env.DEV });
+runSplash({ ready: (threeReady || Promise.resolve()).then(nextFrames), skip: query.has('demo') || query.has('nosplash') }).then(markGameReady);
+initAds({ onAdState, dev: import.meta.env.DEV }).then(() => applyPlatformLang(platformLang()));
 initShop({ deliver, onChange: refreshShop }, { dev: import.meta.env.DEV });
 
 // Переключатель стилей (только разработка, ?styles) — сравнить варианты графики

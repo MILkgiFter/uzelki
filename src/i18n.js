@@ -239,6 +239,17 @@ export function setLang(l, remember = false) {
 
 export const LANGS = Object.keys(DICT);
 
+// Язык площадки (Яндекс Игры) — если игрок сам не выбирал язык в настройках и нет ?lang=
+export function applyPlatformLang(code, search = typeof location !== 'undefined' ? location.search : '') {
+  if (!code || new URLSearchParams(search).get('lang')) return;
+  try {
+    if (storage()?.getItem(LANG_KEY)) return;
+  } catch {
+    // нет доступа к хранилищу — язык площадки всё равно применим
+  }
+  setLang(/^(ru|uk|be|kk|uz)/.test(code) ? 'ru' : 'en');
+}
+
 // Форма слова по числу: ru — [1, 2–4, 5+], en — [1, остальное]
 export function plural(forms, n, l = lang) {
   if (!Array.isArray(forms)) return forms;

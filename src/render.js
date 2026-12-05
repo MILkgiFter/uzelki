@@ -1006,10 +1006,15 @@ function drawCoinsPill(ctx, S, L) {
   toonRect(ctx, b.x, b.y, b.w, b.h, b.h / 2, TOON.cream, { depth: 3, gloss: false });
   drawCoin(ctx, b.x + 17, b.y + b.h / 2, 10);
   ctx.fillStyle = C.inkText;
-  ctx.font = `900 15px ${FONT}`;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  const t = S.coins > 99999 ? Math.floor(S.coins / 1000) + 'k' : String(S.coins);
+  // место между монеткой и «+»; большие суммы — 12.5k, 3.4M, шрифт мельче, если не влезает
+  const room = b.w - 32 - 28;
+  const c = S.coins;
+  const t = c < 10000 ? String(c) : c < 1e6 ? (c < 1e5 ? (c / 1000).toFixed(1).replace(/\.0$/, '') : Math.floor(c / 1000)) + 'k' : (c / 1e6).toFixed(1).replace(/\.0$/, '') + 'M';
+  let fs = 15;
+  ctx.font = `900 ${fs}px ${FONT}`;
+  while (fs > 10 && ctx.measureText(t).width > room) ctx.font = `900 ${--fs}px ${FONT}`;
   ctx.fillText(t, b.x + 32, b.y + b.h / 2 + 1);
   // «+» — открыть магазин
   const px = b.x + b.w - 15;
