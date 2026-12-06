@@ -31,6 +31,10 @@ function frameSink() {
             // кадр для иконки приложения (icon.html) → assets/icon/<name>.png
             fs.mkdirSync('assets/icon', { recursive: true });
             fs.writeFileSync(path.join('assets/icon', name + '.png'), Buffer.concat(chunks));
+          } else if (/^cover-[a-z0-9-]+$/.test(name)) {
+            // обложка для веб-площадок (cover.html) → store/covers/<name>.png
+            fs.mkdirSync('store/covers', { recursive: true });
+            fs.writeFileSync(path.join('store/covers', name + '.png'), Buffer.concat(chunks));
           } else if (/^cap-[a-z0-9-]+$/.test(name)) {
             // надпись для ролика (прозрачный PNG поверх кадров) → video/frames/<name>.png
             fs.writeFileSync(path.join(dir, name + '.png'), Buffer.concat(chunks));

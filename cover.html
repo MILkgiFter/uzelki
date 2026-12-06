@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Knots — обложки</title>
+    <style>
+      body { margin: 0; background: #333; font: 14px system-ui, sans-serif; color: #fff; }
+      canvas { display: block; max-width: 45vw; margin: 8px; float: left; }
+    </style>
+  </head>
+  <body>
+    <!-- Инструмент разработки: обложки для веб-площадок (CrazyGames: 1920×1080, 800×1200, 800×800).
+         Фон с лучами как у иконки, настоящее поле из игры (скриншот store/shots-raw/shot-en-3.png) и название.
+         Открыть /cover.html, дождаться «COVER: готово» — PNG появятся в store/covers/. -->
+    <script type="module">
+      const FONT = 'ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif';
+      const load = (src) => new Promise((ok, fail) => { const i = new Image(); i.onload = () => ok(i); i.onerror = fail; i.src = src; });
+      const shot = await load('/store/shots-raw/shot-en-3.png');
+      const ropes = await load('/assets/icon/icon-ropes.png');
+      // поле на скриншоте (без шапки и кнопок)
+      const BOARD = { x: 50, y: 440, w: 764, h: 900 };
+
+      function background(ctx, W, H, cx, cy) {
+        const R = Math.hypot(W, H);
+        const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * 0.7);
+        g.addColorStop(0, '#FFF0A8');
+        g.addColorStop(0.45, '#FFC83D');
+        g.addColorStop(1, '#F28A12');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = 'rgba(255,255,255,0.14)';
+        for (let i = 0; i < 20; i++) {
+          const a0 = (i * Math.PI * 2) / 20;
+          const a1 = a0 + Math.PI / 20;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(cx + R * Math.cos(a0), cy + R * Math.sin(a0));
+          ctx.lineTo(cx + R * Math.cos(a1), cy + R * Math.sin(a1));
+          ctx.fill();
+        }
+      }
+
+      function rr(ctx, x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.roundRect(x, y, w, h, r);
+      }
+
+      // поле игры карточкой с толстой обводкой и тенью, повернуто на ang
+      function boardCard(ctx, cx, cy, w, ang) {
+        const h = (w * BOARD.h) / BOARD.w;
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(ang);
+        const pad = w * 0.035;
+        const r = w * 0.06;
+        ctx.shadowColor = 'rgba(90,40,0,0.35)';
+        ctx.shadowBlur = w * 0.06;
+        ctx.shadowOffsetY = w * 0.025;
+        rr(ctx, -w / 2 - pad, -h / 2 - pad, w + pad * 2, h + pad * 2, r);
+        ctx.fillStyle = '#3B2414';
+        ctx.fill();
+        ctx.shadowColor = 'transparent';
+        rr(ctx, -w / 2 - pad * 0.55, -h / 2 - pad * 0.55, w + pad * 1.1, h + pad * 1.1, r * 0.8);
+        ctx.fillStyle = '#F6E8D2';
+        ctx.fill();
+        ctx.save();
+        rr(ctx, -w / 2, -h / 2, w, h, r * 0.6);
+        ctx.clip();
+        ctx.drawImage(shot, BOARD.x, BOARD.y, BOARD.w, BOARD.h, -w / 2, -h / 2, w, h);
+        ctx.restore();
+        ctx.restore();
+        return h;
+      }
+
+      function title(ctx, x, y, size, align = 'center') {
+        ctx.textAlign = align;
+        ctx.textBaseline = 'middle';
+        ctx.lineJoin = 'round';
+        ctx.font = `900 ${size}px ${FONT}`;
+        ctx.lineWidth = size * 0.16;
+        ctx.strokeStyle = '#2B1A10';
+        ctx.strokeText('Knots', x, y);
+        ctx.fillStyle = '#FF8A1E';
+        ctx.fillText('Knots', x, y);
+        const s = size * 0.3;
+        ctx.font = `900 ${s}px ${FONT}`;
+        ctx.lineWidth = s * 0.22;
+        ctx.strokeText('Untangle Rope Puzzle', x, y + size * 0.72);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillText('Untangle Rope Puzzle', x, y + size * 0.72);
+      }
+
+      function make(W, H, draw) {
+        const c = document.createElement('canvas');
+        c.width = W;
+        c.height = H;
+        const ctx = c.getContext('2d');
+        draw(ctx, W, H);
+        document.body.appendChild(c);
+        return c;
+      }
+
+      const covers = {
+        // 16:9 — название слева, поле справа
+        'cover-landscape': make(1920, 1080, (ctx, W, H) => {
+          background(ctx, W, H, W * 0.3, H * 0.45);
+          ctx.drawImage(ropes, W * 0.12, H * 0.08, H * 0.5, H * 0.5);
+          title(ctx, W * 0.29, H * 0.69, 210);
+          boardCard(ctx, W * 0.73, H * 0.5, H * 0.72, 0.06);
+        }),
+        // 2:3 — название сверху, поле снизу
+        'cover-portrait': make(800, 1200, (ctx, W, H) => {
+          background(ctx, W, H, W * 0.5, H * 0.22);
+          title(ctx, W * 0.5, H * 0.13, 150);
+          boardCard(ctx, W * 0.5, H * 0.62, W * 0.74, -0.04);
+        }),
+        // 1:1 — поле, название поверх снизу
+        'cover-square': make(800, 800, (ctx, W, H) => {
+          background(ctx, W, H, W * 0.5, H * 0.35);
+          boardCard(ctx, W * 0.5, H * 0.4, W * 0.56, -0.05);
+          title(ctx, W * 0.5, H * 0.8, 120);
+        }),
+      };
+      for (const [name, c] of Object.entries(covers)) {
+        const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+        await fetch('/__frames/' + name, { method: 'POST', body: blob });
+      }
+      document.title = 'COVER: готово';
+    </script>
+  </body>
+</html>
