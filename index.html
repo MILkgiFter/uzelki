@@ -12,8 +12,10 @@
       canvas { display: block; position: absolute; left: 0; top: 0; touch-action: none; -webkit-tap-highlight-color: transparent; user-select: none; }
       #gl, #three { pointer-events: none; }
 
-      /* Заставка: логотип студии → «Узелки» с полосой загрузки. Стиль как у игры: тёмный контур, тень ступенькой */
-      #splash { position: fixed; inset: 0; z-index: 10; background: #F6EAD6; transition: opacity 0.35s ease; user-select: none; -webkit-user-select: none; }
+      /* Заставка: логотип студии → «Узелки» с полосой загрузки. Фирменный фон с лучами (как обложки и иконка),
+         стиль как у игры: тёмный контур, тень ступенькой */
+      #splash { position: fixed; inset: 0; z-index: 10; overflow: hidden; background: radial-gradient(circle at 50% 40%, #FFF0A8 0, #FFC83D 45%, #F28A12 100%); transition: opacity 0.35s ease; user-select: none; -webkit-user-select: none; }
+      #splash::before { content: ''; position: absolute; left: 50%; top: 40%; width: 260vmax; height: 260vmax; margin: -130vmax 0 0 -130vmax; background: repeating-conic-gradient(rgba(255, 255, 255, 0.16) 0 9deg, transparent 9deg 18deg); animation: spin 60s linear infinite; }
       #splash.hide { opacity: 0; pointer-events: none; }
       #splash[hidden] { display: none; }
       .scene { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: opacity 0.3s ease; }
@@ -29,20 +31,29 @@
       .studio-name { animation: rise 0.5s ease-out 0.25s both; }
       .studio-sub { animation: rise 0.5s ease-out 0.4s both; }
 
-      /* игра */
+      /* игра: верёвки, название, подзаголовок; полоса загрузки внизу */
+      .logo { display: flex; flex-direction: column; align-items: center; margin-top: -8vh; }
+      .ropes-wrap { animation: pop 0.6s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+      .ropes { display: block; width: min(240px, 48vw, 26vh); height: auto; filter: drop-shadow(0 10px 10px rgba(120, 50, 0, 0.35)); animation: float 2.6s ease-in-out 0.6s infinite; }
+      .title { width: min(440px, 90vw, 52vh); height: auto; margin-top: -6px; }
       .title tspan { animation: drop 0.55s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
-      .knot { animation: rise 0.6s ease-out 0.35s both; }
-      .bar { width: min(240px, 70vw); height: 22px; margin-top: 26px; border: 3px solid #2B1E1A; border-radius: 14px; background: #EBDDC6; box-shadow: 0 4px 0 #2B1E1A; overflow: hidden; box-sizing: border-box; }
-      .fill { height: 100%; width: 0; border-radius: 10px; background: repeating-linear-gradient(-45deg, #FF8A2F 0 9px, #EE7020 9px 18px); background-size: 25.5px 100%; animation: stripes 0.8s linear infinite; border-right: 3px solid #2B1E1A; box-sizing: border-box; }
-      .loading { margin-top: 12px; font: 800 14px ui-rounded, "SF Pro Rounded", system-ui, sans-serif; color: #94645A; }
+      .title-shadow { animation: rise 0.4s ease-out 0.2s both; }
+      .sub { margin-top: 2px; padding: 7px 18px; border: 3px solid #2B1E1A; border-radius: 20px; background: #FF8A2F; box-shadow: 0 4px 0 #2B1E1A; color: #FFF; font: 900 17px ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: 0.5px; white-space: nowrap; animation: rise 0.5s ease-out 0.45s both; }
+      .loader { position: absolute; bottom: 13%; display: flex; flex-direction: column; align-items: center; }
+      .bar { width: min(250px, 66vw); height: 24px; border: 3.5px solid #2B1E1A; border-radius: 14px; background: #FFF6E4; box-shadow: 0 4px 0 #2B1E1A; overflow: hidden; box-sizing: border-box; }
+      .fill { height: 100%; width: 0; border-radius: 10px; background: repeating-linear-gradient(-45deg, #4FD98F 0 9px, #22C98A 9px 18px); background-size: 25.5px 100%; box-shadow: inset 0 4px 0 rgba(255, 255, 255, 0.45), inset 0 -3px 0 rgba(0, 0, 0, 0.12); animation: stripes 0.8s linear infinite; border-right: 3px solid #2B1E1A; box-sizing: border-box; }
+      .loading { margin-top: 12px; font: 800 14px ui-rounded, "SF Pro Rounded", system-ui, sans-serif; color: #7A3A08; }
+      @media (min-width: 700px) and (min-height: 600px) { .sub { font-size: 20px; padding: 8px 22px; } .bar { width: 300px; height: 26px; } .loading { font-size: 16px; } #scene-studio svg:first-child { width: 270px; height: 282px; } #scene-studio svg:last-child { width: 370px; height: 118px; } }
 
       @keyframes pop { 0% { transform: scale(0.4); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
       @keyframes wiggle { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-7deg); } 75% { transform: rotate(7deg); } }
       @keyframes blink { 0%, 92%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.1); } }
       @keyframes rise { 0% { transform: translateY(18px); opacity: 0; } 100% { transform: none; opacity: 1; } }
       @keyframes drop { 0% { transform: translateY(-40px); opacity: 0; } 100% { transform: none; opacity: 1; } }
+      @keyframes float { 0%, 100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-8px) rotate(3deg); } }
+      @keyframes spin { to { transform: rotate(360deg); } }
       @keyframes stripes { to { background-position: 25.5px 0; } }
-      @media (prefers-reduced-motion: reduce) { #splash * { animation: none !important; } }
+      @media (prefers-reduced-motion: reduce) { #splash *, #splash::before { animation: none !important; } }
     </style>
   </head>
   <body>
@@ -91,39 +102,31 @@
           </g>
         </svg>
         <svg width="300" height="96" viewBox="0 0 300 96" aria-label="MILkgiFter Games">
-          <text class="word studio-name" x="150" y="46" text-anchor="middle" font-size="44" fill="#FF8A2F" stroke-width="9">MILkgiFter</text>
+          <g class="studio-name">
+            <text class="word" x="150" y="46" text-anchor="middle" font-size="44" fill="#2B1E1A" stroke-width="11" transform="translate(0 5)">MILkgiFter</text>
+            <text class="word" x="150" y="46" text-anchor="middle" font-size="44" fill="#FFF" stroke-width="9">MILkgiFter</text>
+          </g>
           <text class="word studio-sub" x="150" y="84" text-anchor="middle" font-size="18" fill="#2B1E1A" stroke-width="0" letter-spacing="8">GAMES</text>
         </svg>
       </div>
 
-      <!-- 2. Заставка игры с загрузкой -->
+      <!-- 2. Заставка игры с загрузкой: 3D-верёвки из иконки, название, подзаголовок -->
       <div class="scene off" id="scene-game">
-        <svg width="320" height="110" viewBox="0 0 320 110" aria-label="Узелки">
-          <text class="word title" x="160" y="82" text-anchor="middle" font-size="68" stroke-width="11">
-            <tspan fill="#FF4F6D" style="animation-delay:0s">У</tspan><tspan fill="#3D8BFF" style="animation-delay:0.06s">з</tspan><tspan fill="#FFC738" style="animation-delay:0.12s">е</tspan><tspan fill="#22C98A" style="animation-delay:0.18s">л</tspan><tspan fill="#9D5CFF" style="animation-delay:0.24s">к</tspan><tspan fill="#FF8A2F" style="animation-delay:0.3s">и</tspan>
-          </text>
-        </svg>
-        <!-- два кольца и верёвка с петлёй, как на доске -->
-        <svg class="knot" width="260" height="120" viewBox="0 0 260 120" aria-hidden="true">
-          <!-- нижний кусок, потом верхний поверх: видно, где верёвка перекрещивается -->
-          <path class="ink" d="M48 82 C90 82, 108 20, 132 30 C156 40, 124 82, 104 62" fill="none" stroke-width="20" stroke-linecap="round" />
-          <path d="M48 82 C90 82, 108 20, 132 30 C156 40, 124 82, 104 62" fill="none" stroke="#3D8BFF" stroke-width="12" stroke-linecap="round" />
-          <path d="M48 82 C90 82, 108 20, 132 30 C156 40, 124 82, 104 62" fill="none" stroke="#1D5FD0" stroke-width="12" stroke-dasharray="3 7" opacity="0.5" />
-          <path class="ink" d="M104 62 C86 44, 170 34, 212 82" fill="none" stroke-width="20" stroke-linecap="butt" />
-          <path d="M104 62 C86 44, 170 34, 212 82" fill="none" stroke="#3D8BFF" stroke-width="12" stroke-linecap="round" />
-          <path d="M104 62 C86 44, 170 34, 212 82" fill="none" stroke="#1D5FD0" stroke-width="12" stroke-dasharray="3 7" opacity="0.5" />
-          <path d="M150 50 C165 52, 180 60, 190 68" fill="none" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round" opacity="0.9" />
-          <circle class="ink" cx="48" cy="82" r="19" fill="none" stroke-width="20" />
-          <circle cx="48" cy="82" r="19" fill="none" stroke="#3D8BFF" stroke-width="12" />
-          <circle cx="48" cy="82" r="10" fill="#3A2A24" />
-          <path d="M34 72 A19 19 0 0 1 44 64" fill="none" stroke="#FFF" stroke-width="3.5" stroke-linecap="round" />
-          <circle class="ink" cx="212" cy="82" r="19" fill="none" stroke-width="20" />
-          <circle cx="212" cy="82" r="19" fill="none" stroke="#3D8BFF" stroke-width="12" />
-          <circle cx="212" cy="82" r="10" fill="#3A2A24" />
-          <path d="M198 72 A19 19 0 0 1 208 64" fill="none" stroke="#FFF" stroke-width="3.5" stroke-linecap="round" />
-        </svg>
-        <div class="bar"><div class="fill" id="splash-fill"></div></div>
-        <div class="loading" id="splash-loading">Загрузка…</div>
+        <div class="logo">
+          <div class="ropes-wrap"><img class="ropes" src="splash/ropes.webp" width="360" height="360" alt="" /></div>
+          <!-- тень ступенькой (тёмная копия ниже) и разноцветные буквы поверх -->
+          <svg class="title" viewBox="0 0 360 120" aria-label="Узелки">
+            <text class="word title-shadow" x="180" y="92" text-anchor="middle" font-size="78" stroke-width="16" fill="#2B1E1A" transform="translate(0 7)">Узелки</text>
+            <text class="word title-text" x="180" y="92" text-anchor="middle" font-size="78" stroke-width="13">
+              <tspan fill="#FF4F6D" style="animation-delay:0.1s">У</tspan><tspan fill="#3D8BFF" style="animation-delay:0.16s">з</tspan><tspan fill="#FFC738" style="animation-delay:0.22s">е</tspan><tspan fill="#22C98A" style="animation-delay:0.28s">л</tspan><tspan fill="#9D5CFF" style="animation-delay:0.34s">к</tspan><tspan fill="#FF8A2F" style="animation-delay:0.4s">и</tspan>
+            </text>
+          </svg>
+          <div class="sub" id="splash-sub">Распутай верёвки</div>
+        </div>
+        <div class="loader">
+          <div class="bar"><div class="fill" id="splash-fill"></div></div>
+          <div class="loading" id="splash-loading">Загрузка…</div>
+        </div>
       </div>
     </div>
 
@@ -138,14 +141,16 @@
           document.documentElement.lang = 'en';
           document.title = 'Knots';
           document.getElementById('splash-loading').textContent = 'Loading…';
-          // название на заставке — Knots теми же разноцветными буквами
-          var svg = document.querySelector('#scene-game svg');
-          var t = svg && svg.querySelector('text.title');
+          document.getElementById('splash-sub').textContent = 'Untangle Rope Puzzle';
+          // название на заставке — Knots теми же разноцветными буквами (и тень под ним)
+          var svg = document.querySelector('#scene-game svg.title');
+          var t = svg && svg.querySelector('text.title-text');
           if (t) {
             svg.setAttribute('aria-label', 'Knots');
+            svg.querySelector('text.title-shadow').textContent = 'Knots';
             var cols = ['#FF4F6D', '#3D8BFF', '#FFC738', '#22C98A', '#9D5CFF'];
             t.innerHTML = 'Knots'.split('').map(function (ch, i) {
-              return '<tspan fill="' + cols[i] + '" style="animation-delay:' + i * 0.06 + 's">' + ch + '</tspan>';
+              return '<tspan fill="' + cols[i] + '" style="animation-delay:' + (0.1 + i * 0.06).toFixed(2) + 's">' + ch + '</tspan>';
             }).join('');
           }
         }
