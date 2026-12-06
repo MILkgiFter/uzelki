@@ -27,23 +27,24 @@ export function reminderPlan(now, dailyDone) {
   ];
 }
 
-async function plugin() {
-  if (!native) return null;
-  if (!LN) {
-    try {
-      LN = (await import('@capacitor/local-notifications')).LocalNotifications;
-      await LN.createChannel({ id: N().channel, name: 'Knots', importance: 3 }).catch(() => {});
-    } catch {
-      LN = null;
-    }
+// Загрузить плагин. Сам плагин из async возвращать нельзя: Capacitor-прокси отвечает на любое свойство,
+// и await принял бы его за промис (вызвал бы несуществующий .then). Поэтому — true/false, а плагин в LN.
+async function ready() {
+  if (!native) return false;
+  if (LN) return true;
+  try {
+    LN = (await import('@capacitor/local-notifications')).LocalNotifications;
+    await LN.createChannel({ id: N().channel, name: 'Knots', importance: 3 }).catch(() => {});
+  } catch {
+    LN = null;
   }
-  return LN;
+  return !!LN;
 }
 
 // Переставить напоминания (если разрешено). texts(key) → { title, body } на текущем языке
 export async function scheduleReminders(texts, dailyDone, now = new Date()) {
-  const P = await plugin();
-  if (!P) return false;
+  if (!(await ready())) return false;
+  const P = LN;
   try {
     const perm = await P.checkPermissions();
     if (perm.display !== 'granted') return false;
@@ -66,8 +67,8 @@ export async function scheduleReminders(texts, dailyDone, now = new Date()) {
 
 // Спросить разрешение один раз (после испытания дня) и сразу поставить напоминания
 export async function askReminders(storage, texts, dailyDone) {
-  const P = await plugin();
-  if (!P) return false;
+  if (!(await ready())) return false;
+  const P = LN;
   try {
     const perm = await P.checkPermissions();
     if (perm.display === 'granted') return scheduleReminders(texts, dailyDone);
