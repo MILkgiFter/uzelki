@@ -37,7 +37,7 @@ async function start() {
     await sdk.init();
     if (wantReady) sdk.game?.loadingStop?.();
     else sdk.game?.loadingStart?.();
-    if (wantPlay) portalGameplay(true);
+    if (wantPlay && wantReady) portalGameplay(true);
     return sdk;
   } catch {
     sdk = null;
@@ -72,6 +72,8 @@ export function portalReady() {
   wantReady = true;
   try {
     sdk?.game?.loadingStop?.();
+    // уровень уже загружен под заставкой — игра начинается только сейчас, после загрузки
+    if (wantPlay) portalGameplay(true);
   } catch {
     /* не страшно */
   }
@@ -80,7 +82,7 @@ export function portalReady() {
 // идёт уровень (true) / меню, окно победы или проигрыша, реклама (false)
 export function portalGameplay(on) {
   wantPlay = on;
-  if (!sdk || on === playing) return;
+  if (!sdk || !wantReady || on === playing) return; // до конца загрузки (заставка) игры ещё нет
   playing = on;
   try {
     on ? sdk.game.gameplayStart() : sdk.game.gameplayStop();
