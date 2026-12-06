@@ -235,6 +235,23 @@ export const CFG = {
   },
 
   // Особые уровни
+  // Ролики (?demo&reel=<имя>&lang=ru|en): уровни подряд, ошибка в первую секунду (early), тексты — reel.<имя>.* в i18n
+  reels: {
+    width: 2160, // кадр 2160×3840 (4K по вертикали)
+    fps: 30,
+    dragMs: 380, // перенос кольца «пальцем»
+    gapMs: 200, // пауза между ходами
+    errAtMs: 250, // когда «игрок» ошибается (early)
+    endHoldMs: 2600, // финальная карточка после победы
+    list: {
+      heart: { levels: [17], early: true },
+      climb: { levels: [3, 45], early: false, dragMs: 250, gapMs: 90, betweenMs: 250 }, // длинный — быстрее
+      bomb: { levels: [23], early: true },
+      genius: { levels: [9], early: true },
+      hard: { levels: [20], early: true },
+    },
+  },
+
   special: {
     hardFrom: 10, // каждый 10-й — «Сложный»: ходов ровно сколько в решении, награда ×hardReward
     hardSlack: 0,

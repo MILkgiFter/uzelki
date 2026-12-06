@@ -391,8 +391,15 @@ export const SOUNDS = {
   },
 };
 
+// Запись ролика: сюда сообщается каждый звук (имя и громкость), даже когда игра молчит
+let tap = null;
+export function tapSounds(f) {
+  tap = f;
+}
+
 // raw: true — играть ровно этот вариант (для пульта), без подмены из CFG.sound.use
 export function playSound(settings, name, { raw = false } = {}) {
+  if (tap) tap(name, (CFG.sound.gain && CFG.sound.gain[name]) ?? 1);
   if (silenced || !settings.sound) return;
   if (!ctx()) return;
   if (ac.state === 'suspended') ac.resume();

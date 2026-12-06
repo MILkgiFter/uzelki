@@ -1047,6 +1047,7 @@ if (import.meta.env.DEV) {
     onOfferTap,
     doMove,
     tryGrab,
+    grabbable: (id) => isGrabbable(boardRopes(), S.level.ropes.find((r) => r.id === id)),
     dragTo,
     drop,
     now: clock,
