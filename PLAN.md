@@ -38,7 +38,7 @@
 - [ ] Выложить ролик в TikTok / Shorts / Reels (делает пользователь).
 - [ ] Решение: просмотры и «как называется?» → этап 2. Нет → менять подачу или идею.
 
-- CrazyGames (2026-12-06): черновик «Knots: Untangle Rope Puzzle» заполнен (Basic Launch: сборка `dist-crazy` без кнопок рекламы — `CFG.portal.crazyAds=false`, язык из SDK, gameplayStart после загрузки; обложки `store/covers/`, видео `store/crazy/crazy-{landscape,portrait}.mp4` из `/?demo&level=23&clean&wide` и `&size=1080x1620`). Широкая раскладка для компьютера. После одобрения и перехода на Full Launch — включить `crazyAds`.
+- CrazyGames (2026-12-06): «Knots: Untangle Rope Puzzle» отправлена на проверку (Awaiting review) (Basic Launch: сборка `dist-crazy` без кнопок рекламы — `CFG.portal.crazyAds=false`, язык из SDK, gameplayStart после загрузки; обложки `store/covers/`, видео `store/crazy/crazy-{landscape,portrait}.mp4` из `/?demo&level=23&clean&wide` и `&size=1080x1620`). Широкая раскладка для компьютера. После одобрения и перехода на Full Launch — включить `crazyAds`.
 
 ## Дальше
 - Этап 2: катушки и буфер.
