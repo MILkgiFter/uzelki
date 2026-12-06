@@ -219,6 +219,9 @@ export const CFG = {
     tutorialUntil: 2, // на этих уровнях показываем руку-подсказку
   },
 
+  // Веб-портал CrazyGames (src/portal.js)
+  portal: { crazySdk: 'https://sdk.crazygames.com/crazygames-sdk-v3.js' },
+
   // Ежедневные задания (на карте под испытанием дня): 3 разных вида в день, награда монетами
   tasks: {
     key: 'uzelki.tasks',

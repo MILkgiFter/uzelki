@@ -18,6 +18,7 @@ import { initAds, adsAvailable, adProvider, showRewarded, betweenLevels, markGam
 import { initShop, shopAvailable, shopItems, productItem, starterOwned, buy, restore } from './shop.js';
 import { runSplash } from './splash.js';
 import { tasksEvent, tasksStatus, claimTask } from './tasks.js';
+import { portalGameplay, portalHappy } from './portal.js';
 import { starsFor, saveStars, loadStars, bumpMaxLevel, loadMaxLevel, dailyState, completeDaily, dailyReward, dailyLevel } from './progress.js';
 import { mapLayout } from './render.js';
 
@@ -100,6 +101,7 @@ function mapInfo() {
 function openMap() {
   const info = mapInfo();
   map = { scroll: 0, down: null };
+  portalGameplay(false);
   // сразу прокрутить к текущей главе
   const ml = mapLayout(L, info, 0);
   const node = ml.nodes.find((q) => q.n === info.max);
@@ -111,6 +113,7 @@ function mapTap(x, y) {
   const ml = mapLayout(L, info, map.scroll);
   if (Math.hypot(x - ml.close.x, y - ml.close.y) <= ml.close.r + 8) {
     map = null;
+    portalGameplay(!S.won && !S.lost);
     feedback(settings, 'click');
     return;
   }
@@ -171,6 +174,7 @@ function closeIntro() {
 
 // opts.daily = { day, seed } — испытание дня (своя раскладка, своя награда, после — карта)
 function loadLevel(n, opts = {}) {
+  portalGameplay(true);
   const level = generateUntangle(n, opts.daily ? opts.daily.seed : 0);
   S = {
     level,
@@ -904,6 +908,8 @@ function update(dt, now) {
     S.winStars = starsFor(S.movesUsed || 0, S.level.solution.length, S.adContinueUsed);
     if (S.mode === 'level') saveStars(localStorage, S.level.n, S.winStars);
     taskEvent({ type: 'win', stars: S.winStars, daily: S.mode === 'daily', usedBoost: !!S.boostUsed });
+    portalGameplay(false);
+    portalHappy();
     S.winKeys = adsAvailable() ? ['x3', 'claim'] : ['claim'];
     confetti();
     feedback(settings, 'win');
@@ -918,6 +924,7 @@ function update(dt, now) {
     S.loseKeys = ['undo', 'restart'];
     S.shakes.set(boom.id, now);
     feedback(settings, 'lose');
+    portalGameplay(false);
     return;
   }
   // проигрыш: ходы кончились, а запутанные верёвки остались
@@ -928,6 +935,7 @@ function update(dt, now) {
     S.endAt = now;
     S.loseKeys = [...(adsAvailable() && !S.adContinueUsed ? ['adMoves'] : []), 'undo', 'restart'];
     feedback(settings, 'lose');
+    portalGameplay(false);
   }
 }
 

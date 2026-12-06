@@ -6,6 +6,7 @@
 // Ошибки рекламы никогда не ломают игру: не загрузилась — просто нет награды.
 import { Capacitor } from '@capacitor/core';
 import { CFG } from './config.js';
+import { PORTAL, initPortal, portalAd, portalReady } from './portal.js';
 import {
   shouldInterstitial, adStats, bumpAdStat, dayIndex, noAdsBought, loadPlaySec, offerShownAt, offerQuiet,
 } from './economy.js';
@@ -79,6 +80,7 @@ function loadScript(src) {
 let gameIsReady = false;
 export function markGameReady() {
   gameIsReady = true;
+  portalReady();
   window.__ysdk?.features?.LoadingAPI?.ready?.();
 }
 
@@ -123,6 +125,13 @@ async function yandexProvider() {
   }
 }
 
+// ---------- CrazyGames ----------
+
+async function crazyProvider() {
+  if (PORTAL !== 'crazy' || !(await initPortal())) return null;
+  return { name: 'crazy', rewarded: () => portalAd('rewarded'), interstitial: () => portalAd('midgame') };
+}
+
 // ---------- Тестовая реклама (только разработка) ----------
 
 function devProvider() {
@@ -153,6 +162,7 @@ export async function initAds({ onAdState, dev = false } = {}) {
       provider = null; // плагин не загрузился — играем без рекламы
     }
   }
+  if (!provider) provider = await crazyProvider();
   if (!provider) provider = await yandexProvider();
   if (!provider && dev) provider = devProvider();
   ysdkResolve(window.__ysdk || null);
