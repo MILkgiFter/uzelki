@@ -136,7 +136,18 @@
         var l = (q || saved || navigator.language || 'ru').toLowerCase();
         if (!/^(ru|uk|be|kk)/.test(l)) {
           document.documentElement.lang = 'en';
+          document.title = 'Knots';
           document.getElementById('splash-loading').textContent = 'Loading…';
+          // название на заставке — Knots теми же разноцветными буквами
+          var svg = document.querySelector('#scene-game svg');
+          var t = svg && svg.querySelector('text.title');
+          if (t) {
+            svg.setAttribute('aria-label', 'Knots');
+            var cols = ['#FF4F6D', '#3D8BFF', '#FFC738', '#22C98A', '#9D5CFF'];
+            t.innerHTML = 'Knots'.split('').map(function (ch, i) {
+              return '<tspan fill="' + cols[i] + '" style="animation-delay:' + i * 0.06 + 's">' + ch + '</tspan>';
+            }).join('');
+          }
         }
       })();
     </script>

@@ -52,7 +52,8 @@ function frameSink() {
 }
 
 // Сборка для CrazyGames: `npm run build:crazy` → dist-crazy/ (__PORTAL__ = 'crazy').
-// Вход — src/boot.js (сначала их SDK и хранилище прогресса, потом игра); AdMob заменён пустышкой —
+// Вход — src/boot.js (сначала их SDK и хранилище прогресса, потом игра); язык по умолчанию английский
+// (требование CrazyGames, русский — в настройках); AdMob заменён пустышкой —
 // порталы разрешают только свою рекламу. Обычная сборка и Яндекс — как раньше (__PORTAL__ = '').
 const NATIVE = ['@capacitor-community/admob', '@capacitor-firebase/analytics'];
 const stub = path.resolve('src/native-stub.js');
@@ -68,7 +69,7 @@ export default defineConfig(({ mode }) => {
     build: { outDir: crazy ? 'dist-crazy' : 'dist' },
     plugins: [
       frameSink(),
-      ...(crazy ? [{ name: 'crazy-boot', transformIndexHtml: { order: 'pre', handler: (html) => html.replace('/src/main.js', '/src/boot.js') } }] : []),
+      ...(crazy ? [{ name: 'crazy-boot', transformIndexHtml: { order: 'pre', handler: (html) => html.replace('/src/main.js', '/src/boot.js').replace("(q || saved || navigator.language || 'ru')", "(q || saved || 'en')") } }] : []),
     ],
     // кадры ролика и картинки иконки пишутся в проект — не перезагружать из-за них страницу
     server: { watch: { ignored: ['**/video/**', '**/assets/icon/*.png', '**/store/**'] } },

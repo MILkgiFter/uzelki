@@ -278,6 +278,8 @@ export function detectLang(nav = typeof navigator !== 'undefined' ? navigator : 
   } catch {
     // хранилище недоступно — берём язык системы
   }
+  // CrazyGames требует английский по умолчанию (русский игрок переключит в настройках)
+  if (typeof __PORTAL__ === 'string' && __PORTAL__ === 'crazy') return 'en';
   const l = ((nav && (nav.language || (nav.languages && nav.languages[0]))) || 'ru').toLowerCase();
   return /^(ru|uk|be|kk)/.test(l) ? 'ru' : 'en';
 }
