@@ -116,12 +116,16 @@ async function initYandex() {
   try {
     ypay = await ysdk.getPayments({ signed: false });
     for (const p of await ypay.getCatalog()) ycat.set(p.id, p);
-    await yandexPending();
-    return true;
   } catch {
     ypay = null;
     return false;
   }
+  try {
+    await yandexPending();
+  } catch {
+    // нет сети — выдадим при следующем запуске или по «Восстановить покупки»
+  }
+  return true;
 }
 
 async function yandexPending() {

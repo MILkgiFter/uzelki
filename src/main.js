@@ -252,7 +252,6 @@ function depart(rope, now) {
   const dest = reserve(S.bank, rope.color);
   S.removed.add(rope.id);
   S.waiting.delete(rope.id);
-  taskEvent({ type: 'rope' });
   const pts = ropePixels(rope, L);
   puff(pts, rope.color);
   feedback(settings, 'pop');
@@ -298,6 +297,7 @@ function snapshot() {
 }
 
 function restoreSnapshot(sn) {
+  portalGameplay(true); // отмена после проигрыша — игра продолжается
   for (const saved of sn.ropes) {
     const r = S.level.ropes.find((x) => x.id === saved.id);
     r.pts = saved.pts;
@@ -495,6 +495,7 @@ function useBooster(key) {
     S.level.bufferCap++;
     S.extraSlots++;
     S.lost = false;
+    portalGameplay(true);
     resize();
     S.bufferFlash = undefined;
     S.slotPop = now;
@@ -695,6 +696,7 @@ async function adContinue() {
   S.adContinueUsed = true;
   S.movesLeft += CFG.untangle.adMoves;
   S.lost = false;
+  portalGameplay(true);
   feedback(settings, 'slot');
 }
 
@@ -907,6 +909,7 @@ function update(dt, now) {
     S.cutMode = false;
     S.winStars = starsFor(S.movesUsed || 0, S.level.solution.length, S.adContinueUsed);
     if (S.mode === 'level') saveStars(localStorage, S.level.n, S.winStars);
+    taskEvent({ type: 'rope', n: N }); // верёвки считаем по пройденному уровню — отмена хода не накручивает
     taskEvent({ type: 'win', stars: S.winStars, daily: S.mode === 'daily', usedBoost: !!S.boostUsed });
     portalGameplay(false);
     portalHappy();

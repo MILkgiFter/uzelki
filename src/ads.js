@@ -162,10 +162,15 @@ export async function initAds({ onAdState, dev = false } = {}) {
       provider = null; // плагин не загрузился — играем без рекламы
     }
   }
-  if (!provider) provider = await crazyProvider();
-  if (!provider) provider = await yandexProvider();
+  try {
+    if (!provider) provider = await crazyProvider();
+    if (!provider) provider = await yandexProvider();
+  } catch {
+    provider = null;
+  } finally {
+    ysdkResolve(window.__ysdk || null); // магазин ждёт этого в любом случае
+  }
   if (!provider && dev) provider = devProvider();
-  ysdkResolve(window.__ysdk || null);
   return adProvider();
 }
 

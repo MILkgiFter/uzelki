@@ -39,9 +39,9 @@ export function normTasks(saved, day) {
 }
 
 // сколько прибавляет событие к заданию данного вида
-// события: { type: 'rope' } — верёвка снята; { type: 'win', stars, daily, usedBoost } — уровень пройден
+// события: { type: 'rope', n } — распутано n верёвок (по пройденному уровню); { type: 'win', stars, daily, usedBoost } — уровень пройден
 function gain(kind, ev) {
-  if (ev.type === 'rope') return kind === 'ropes' ? 1 : 0;
+  if (ev.type === 'rope') return kind === 'ropes' ? ev.n || 1 : 0;
   if (ev.type !== 'win') return 0;
   if (kind === 'wins') return 1;
   if (kind === 'perfect') return ev.stars >= 3 ? 1 : 0;
