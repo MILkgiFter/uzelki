@@ -104,7 +104,7 @@
         var saved = null;
         try { saved = localStorage.getItem('uzelki.lang'); } catch (e) {}
         var l = (q || saved || navigator.language || 'ru').toLowerCase();
-        if (!/^(ru|uk|be|kk)/.test(l)) {
+        if (!/^(ru|uk|be|kk|uz)/.test(l)) {
           // [загрузка, подзаголовок] — как splash.loading в src/locales
           var T = {
             en: ['Loading…', 'Untangle Rope Puzzle'], es: ['Cargando…', 'Desenreda las cuerdas'], pt: ['Carregando…', 'Desembarace as cordas'],

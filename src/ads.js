@@ -251,7 +251,9 @@ export async function initAds({ onAdState, dev = false } = {}) {
 async function run(kind) {
   onState(true, kind);
   try {
-    return await provider[kind]();
+    // сеть могла зависнуть и не ответить никогда — тогда игра осталась бы без звука и ввода
+    const timeout = new Promise((r) => setTimeout(() => r(false), CFG.ads.timeoutMs));
+    return await Promise.race([provider[kind](), timeout]);
   } catch {
     return false;
   } finally {

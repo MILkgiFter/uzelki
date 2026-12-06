@@ -113,6 +113,9 @@ function openMap() {
 }
 // Забрать награду за задание; withAd — ×2 за рекламу
 async function claimTaskReward(id, kind, withAd) {
+  // сначала убедиться, что есть что забирать, — чтобы реклама не пропала зря
+  const item = tasksStatus(loadTasks(), todayIndex()).find((x) => x.id === id);
+  if (!item || !item.done || item.got) return;
   if (withAd && !(await rewarded())) return;
   const { state, coins } = claimTask(loadTasks(), todayIndex(), id);
   if (!coins) return;
@@ -701,7 +704,7 @@ async function claimWin(withAd) {
     completeDaily(localStorage, day);
     askReminders(localStorage, reminderText, true); // первое испытание дня — лучший момент спросить разрешение
     addCoins(S.winCoins * mult);
-  fillPiggy(S.winCoins);
+    fillPiggy(S.winCoins);
     feedback(settings, 'coin');
     loadLevel(parseInt(localStorage.getItem(CFG.saveKey) || '1', 10) || 1);
     openMap();

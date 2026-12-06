@@ -35,11 +35,21 @@ public class YandexAdsPlugin extends Plugin {
     private RewardedAd rewarded;
     private InterstitialAd interstitial;
 
+    // выполнить в главном потоке; экрана уже нет (приложение закрывают) — вежливо отказать
+    private void ui(PluginCall call, Runnable run) {
+        android.app.Activity activity = getActivity();
+        if (activity == null) {
+            call.reject("no activity");
+            return;
+        }
+        activity.runOnUiThread(run);
+    }
+
     // согласие на обработку личных данных: { value } — решение игрока из формы UMP
     @PluginMethod
     public void setConsent(PluginCall call) {
         boolean value = Boolean.TRUE.equals(call.getBoolean("value", false));
-        getActivity().runOnUiThread(() -> {
+        ui(call, () -> {
             try {
                 YandexAds.setUserConsent(value);
                 call.resolve();
@@ -51,7 +61,7 @@ public class YandexAdsPlugin extends Plugin {
 
     @PluginMethod
     public void init(PluginCall call) {
-        getActivity().runOnUiThread(() -> {
+        ui(call, () -> {
             try {
                 YandexAds.initialize(getContext().getApplicationContext(), call::resolve);
             } catch (Exception e) {
@@ -186,7 +196,7 @@ public class YandexAdsPlugin extends Plugin {
 
     private void start(PluginCall call, String key, Loading loading) {
         String unitId = call.getString("unitId", "");
-        getActivity().runOnUiThread(() -> {
+        ui(call, () -> {
             try {
                 loading.run(unitId);
             } catch (Exception e) {

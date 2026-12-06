@@ -9,12 +9,13 @@ cd "$(dirname "$0")/.."
 printf 'Пароль ключа подписи: '
 stty -echo; read -r UZELKI_KEY_PASS; stty echo; echo
 export UZELKI_KEY_PASS
+# что бы ни упало — вернуть в android обычную (Google Play) веб-сборку
+restore() { npm run build >/dev/null && npx cap sync android >/dev/null; }
+trap restore EXIT
 npx vite build --mode rustore
 npx cap sync android
 (cd android && ./gradlew assembleRelease -q) || { unset UZELKI_KEY_PASS; echo "gradle упал (неверный пароль?)"; exit 1; }
 unset UZELKI_KEY_PASS
 mkdir -p store/rustore
 cp android/app/build/outputs/apk/release/app-release.apk store/rustore/uzelki-rustore.apk
-npm run build
-npx cap sync android
 echo "APK для RuStore: store/rustore/uzelki-rustore.apk ($(du -h store/rustore/uzelki-rustore.apk | cut -f1))"
