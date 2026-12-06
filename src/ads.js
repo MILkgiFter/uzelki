@@ -82,6 +82,10 @@ export function markGameReady() {
   window.__ysdk?.features?.LoadingAPI?.ready?.();
 }
 
+// SDK Яндекса (или null вне Яндекса) — когда initAds разобрался с площадкой; нужен магазину для платежей
+let ysdkResolve;
+export const ysdkReady = new Promise((r) => (ysdkResolve = r));
+
 // Язык из настроек Яндекса (ru/en…), если площадка Яндекс
 export function platformLang() {
   return window.__ysdk?.environment?.i18n?.lang || null;
@@ -151,6 +155,7 @@ export async function initAds({ onAdState, dev = false } = {}) {
   }
   if (!provider) provider = await yandexProvider();
   if (!provider && dev) provider = devProvider();
+  ysdkResolve(window.__ysdk || null);
   return adProvider();
 }
 

@@ -1,14 +1,18 @@
 // Покупки за реальные деньги. Источник:
 //  • Android-приложение — Google Play Billing (cordova-plugin-purchase, глобальный window.CdvPurchase);
 //  • режим разработки — тестовые покупки (выдаются сразу), чтобы проверять магазин в браузере;
-//  • иначе платного раздела нет (Яндекс-платежи — отдельным шагом).
+//  • Яндекс Игры — ysdk.getPayments (товары с теми же id заводятся в консоли Яндекса, цены — из их каталога);
+//  • иначе платного раздела нет.
 // Своего сервера нет: покупку подтверждает стор, выдача — на устройстве, повторная выдача защищена.
 import { Capacitor } from '@capacitor/core';
 import { CFG } from './config.js';
+import { ysdkReady } from './ads.js';
 
 let store = null;
 let api = null; // { deliver(productId), onChange() }
 let mode = 'none';
+let ypay = null; // платежи Яндекса
+const ycat = new Map(); // каталог Яндекса: id → { price, … }
 
 const DEV_PRICES = {
   starter_pack: '199 ₽', no_ads: '149 ₽', coins_small: '79 ₽', coins_big: '299 ₽', coins_huge: '599 ₽', starter_offer: '99 ₽',
@@ -94,8 +98,38 @@ export async function initShop(a, { dev = false } = {}) {
       store = null;
     }
   }
+  if (!Capacitor.isNativePlatform() && (await initYandex())) {
+    mode = 'yandex';
+    api.onChange();
+    return mode;
+  }
   if (dev) mode = 'dev';
   return mode;
+}
+
+const isCons = (id) => CFG.products.find((x) => x.id === id)?.type === 'cons';
+
+// Платежи Яндекса: каталог и невыданные покупки (вылет посреди оплаты, разовые после переустановки)
+async function initYandex() {
+  const ysdk = await ysdkReady;
+  if (!ysdk?.getPayments) return false;
+  try {
+    ypay = await ysdk.getPayments({ signed: false });
+    for (const p of await ypay.getCatalog()) ycat.set(p.id, p);
+    await yandexPending();
+    return true;
+  } catch {
+    ypay = null;
+    return false;
+  }
+}
+
+async function yandexPending() {
+  for (const pu of await ypay.getPurchases()) {
+    deliver(pu.productID, pu.purchaseToken);
+    // расходуемое — «погасить», разовое остаётся в списке покупок навсегда
+    if (isCons(pu.productID)) ypay.consumePurchase(pu.purchaseToken).catch(() => {});
+  }
 }
 
 const isOwnedId = (id) => owned.has(id) || !!store?.get(id)?.owned;
@@ -110,8 +144,9 @@ export function productItem(id, noAds = false) {
   const sp = store?.get(id);
   const isOwned =
     p.type === 'non' && (isOwnedId(id) || (twins().includes(id) && starterOwned()) || (id === 'no_ads' && noAds));
-  const price = mode === 'dev' ? DEV_PRICES[id] : sp?.pricing?.price || '';
-  const available = mode === 'dev' || !!sp?.canPurchase || !!sp?.getOffer?.();
+  const yp = ycat.get(id);
+  const price = mode === 'dev' ? DEV_PRICES[id] : mode === 'yandex' ? yp?.price || '' : sp?.pricing?.price || '';
+  const available = mode === 'dev' || (mode === 'yandex' ? !!yp : !!sp?.canPurchase || !!sp?.getOffer?.());
   return { ...p, price, owned: isOwned, available };
 }
 
@@ -127,6 +162,16 @@ export async function buy(id) {
     deliver(id, 'dev-' + Date.now());
     return true;
   }
+  if (mode === 'yandex') {
+    try {
+      const pu = await ypay.purchase({ id });
+      deliver(pu.productID, pu.purchaseToken);
+      if (isCons(pu.productID)) ypay.consumePurchase(pu.purchaseToken).catch(() => {});
+      return true;
+    } catch {
+      return false; // игрок закрыл окно оплаты или нет сети
+    }
+  }
   const offer = store?.get(id)?.getOffer?.();
   if (!offer) return false;
   const err = await store.order(offer);
@@ -135,6 +180,13 @@ export async function buy(id) {
 
 // Вернуть разовые покупки после переустановки
 export async function restore() {
+  if (mode === 'yandex' && ypay) {
+    try {
+      await yandexPending();
+    } catch {
+      // нет сети — попробовать позже
+    }
+  }
   if (mode === 'play' && store) {
     try {
       await store.restorePurchases();
