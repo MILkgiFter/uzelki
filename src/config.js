@@ -219,6 +219,24 @@ export const CFG = {
     tutorialUntil: 2, // на этих уровнях показываем руку-подсказку
   },
 
+  // Ежедневные задания (на карте под испытанием дня): 3 разных вида в день, награда монетами
+  tasks: {
+    key: 'uzelki.tasks',
+    perDay: 3,
+    bonus: 100, // за все три задания дня
+    pool: [
+      { id: 'w3', kind: 'wins', goal: 3, coins: 30 },
+      { id: 'w6', kind: 'wins', goal: 6, coins: 60 },
+      { id: 'r30', kind: 'ropes', goal: 30, coins: 30 },
+      { id: 'r60', kind: 'ropes', goal: 60, coins: 60 },
+      { id: 'p2', kind: 'perfect', goal: 2, coins: 40 },
+      { id: 'p4', kind: 'perfect', goal: 4, coins: 70 },
+      { id: 's8', kind: 'stars', goal: 8, coins: 40 },
+      { id: 'n3', kind: 'noBoost', goal: 3, coins: 40 },
+      { id: 'd1', kind: 'daily', goal: 1, coins: 50 },
+    ],
+  },
+
   // Прогресс: звёзды, главы, ежедневное испытание
   progress: {
     starsKey: 'uzelki.stars',

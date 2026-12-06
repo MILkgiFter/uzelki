@@ -2036,7 +2036,17 @@ export function mapLayout(L, info, scroll) {
   let y = headH + 12 - scroll;
   const daily = { x: pad, y, w: L.W - pad * 2, h: 96 };
   const dailyBtn = { x: daily.x + daily.w - 128, y: daily.y + 26, w: 114, h: 44 };
-  y += daily.h + 22;
+  y += daily.h + 14;
+  // задания дня
+  const list = info.tasks || [];
+  const rowH = 52;
+  const tasks = { x: pad, y, w: L.W - pad * 2, h: 44 + list.length * rowH + 30 };
+  const taskRows = list.map((item, i) => {
+    const ry = tasks.y + 44 + i * rowH;
+    return { item, y: ry, btn: { x: tasks.x + tasks.w - 104, y: ry + 6, w: 92, h: 36 } };
+  });
+  if (list.length) y += tasks.h + 22;
+  else y += 8;
   const chapters = [];
   const nodes = [];
   const lastCh = chapterOf(info.max) + 1;
@@ -2052,7 +2062,60 @@ export function mapLayout(L, info, scroll) {
     y += Math.ceil(P.chapterSize / cols) * (cell + 14) + 10;
   }
   const contentH = y + scroll;
-  return { headH, daily, dailyBtn, chapters, nodes, close: { x: L.W - 34, y: headH / 2 + 2, r: 18 }, maxScroll: Math.max(0, contentH - L.H + 30) };
+  return { headH, daily, dailyBtn, tasks, taskRows, chapters, nodes, close: { x: L.W - 34, y: headH / 2 + 2, r: 18 }, maxScroll: Math.max(0, contentH - L.H + 30) };
+}
+
+// карточка «Задания дня» на карте: текст, полоска прогресса, награда, «Забрать» или ✓
+function drawTasks(ctx, ml) {
+  const b = ml.tasks;
+  toonRect(ctx, b.x, b.y, b.w, b.h, 20, TOON.cream, { depth: 5, gloss: false });
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.font = `900 20px ${FONT}`;
+  inkText(ctx, tr('tasks.title'), b.x + 18, b.y + 26, TOON.orange.main, 4.5);
+  for (const r of ml.taskRows) {
+    const it = r.item;
+    const tx = b.x + 18;
+    const tw = r.btn.x - tx - 12;
+    ctx.textAlign = 'left';
+    ctx.font = `800 14px ${FONT}`;
+    ctx.fillStyle = it.got ? C.textSoft : C.inkText;
+    ctx.fillText(fitText(ctx, tr('task.' + it.kind, { n: it.goal }), tw), tx, r.y + 14);
+    // полоска прогресса
+    const bw = tw - 56;
+    const by = r.y + 32;
+    rrect(ctx, tx, by - 5, bw, 10, 5);
+    ctx.fillStyle = C.recessEdge;
+    ctx.fill();
+    const k = Math.min(1, it.n / it.goal);
+    if (k > 0) {
+      rrect(ctx, tx, by - 5, Math.max(10, bw * k), 10, 5);
+      ctx.fillStyle = it.done ? TOON.green.main : TOON.orange.main;
+      ctx.fill();
+    }
+    ctx.font = `800 12px ${FONT}`;
+    ctx.fillStyle = C.textSoft;
+    ctx.fillText(`${it.n}/${it.goal}`, tx + bw + 8, by + 1);
+    // награда или кнопка
+    const cx = r.btn.x + r.btn.w / 2;
+    const cy = r.btn.y + r.btn.h / 2;
+    if (it.got) {
+      ctx.textAlign = 'center';
+      ctx.font = `900 18px ${FONT}`;
+      inkText(ctx, '✓', cx, cy, TOON.green.main, 4);
+    } else if (it.done) pillButton(ctx, r.btn, tr('tasks.claim'), { primary: true });
+    else {
+      drawCoin(ctx, cx - 18, cy, 10);
+      ctx.textAlign = 'left';
+      ctx.font = `900 16px ${FONT}`;
+      inkText(ctx, '+' + it.coins, cx - 4, cy + 1, '#FFFFFF', 4);
+    }
+  }
+  ctx.textAlign = 'center';
+  ctx.font = `800 13px ${FONT}`;
+  ctx.fillStyle = C.textSoft;
+  const all = ml.taskRows.every((r) => r.item.got);
+  ctx.fillText(all ? tr('tasks.bonusGot') : tr('tasks.bonus', { n: CFG.tasks.bonus }), b.x + b.w / 2, b.y + b.h - 18);
 }
 
 function drawMap(ctx, S, L, now) {
@@ -2082,6 +2145,7 @@ function drawMap(ctx, S, L, now) {
     ctx.textAlign = 'center';
     inkText(ctx, tr('map.done'), ml.dailyBtn.x + ml.dailyBtn.w / 2, ml.dailyBtn.y + ml.dailyBtn.h / 2, TOON.green.main, 4);
   } else pillButton(ctx, ml.dailyBtn, tr('map.play'), { primary: true });
+  if (ml.taskRows.length) drawTasks(ctx, ml);
   // главы и уровни
   for (const ch of ml.chapters) {
     ctx.textAlign = 'left';

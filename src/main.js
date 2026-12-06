@@ -17,6 +17,7 @@ import {
 import { initAds, adsAvailable, adProvider, showRewarded, betweenLevels, markGameReady, platformLang } from './ads.js';
 import { initShop, shopAvailable, shopItems, productItem, starterOwned, buy, restore } from './shop.js';
 import { runSplash } from './splash.js';
+import { tasksEvent, tasksStatus, claimTask } from './tasks.js';
 import { starsFor, saveStars, loadStars, bumpMaxLevel, loadMaxLevel, dailyState, completeDaily, dailyReward, dailyLevel } from './progress.js';
 import { mapLayout } from './render.js';
 
@@ -73,12 +74,28 @@ let manualClock = null;
 let view = null;
 const clock = () => (manualClock ?? performance.now());
 
+// ---------- Ежедневные задания ----------
+function loadTasks() {
+  try {
+    return JSON.parse(localStorage.getItem(CFG.tasks.key) || 'null');
+  } catch {
+    return null;
+  }
+}
+// событие игры → прогресс заданий; тост, если задание выполнено (в роликах заданий нет)
+function taskEvent(ev) {
+  if (query.has('demo')) return;
+  const { state, completed } = tasksEvent(loadTasks(), todayIndex(), ev);
+  localStorage.setItem(CFG.tasks.key, JSON.stringify(state));
+  if (completed.length) toast(tr('tasks.done', { t: tr('task.' + completed[0].kind, { n: completed[0].goal }) }));
+}
+
 // ---------- Карта уровней ----------
 // map = { scroll, down: { y, scroll, moved } } — открыта поверх игры
 let map = null;
 const todayIndex = () => dayIndex(new Date());
 function mapInfo() {
-  return { max: loadMaxLevel(localStorage), stars: loadStars(localStorage), daily: dailyState(localStorage, todayIndex()), current: S.mode === 'level' ? S.level.n : null };
+  return { max: loadMaxLevel(localStorage), stars: loadStars(localStorage), daily: dailyState(localStorage, todayIndex()), tasks: tasksStatus(loadTasks(), todayIndex()), current: S.mode === 'level' ? S.level.n : null };
 }
 function openMap() {
   const info = mapInfo();
@@ -98,6 +115,14 @@ function mapTap(x, y) {
     return;
   }
   if (y < ml.headH) return; // под шапкой — прокрученные невидимые кнопки
+  for (const r of ml.taskRows) {
+    if (!r.item.done || r.item.got || !inRect(x, y, r.btn)) continue;
+    const { state, coins } = claimTask(loadTasks(), todayIndex(), r.item.id);
+    localStorage.setItem(CFG.tasks.key, JSON.stringify(state));
+    addCoins(coins);
+    feedback(settings, 'coin');
+    return;
+  }
   if (inRect(x, y, ml.dailyBtn) && !info.daily.done) {
     const d = dailyLevel(todayIndex(), info.max);
     map = null;
@@ -223,6 +248,7 @@ function depart(rope, now) {
   const dest = reserve(S.bank, rope.color);
   S.removed.add(rope.id);
   S.waiting.delete(rope.id);
+  taskEvent({ type: 'rope' });
   const pts = ropePixels(rope, L);
   puff(pts, rope.color);
   feedback(settings, 'pop');
@@ -453,10 +479,12 @@ function useBooster(key) {
     const sn = S.snapshots.pop();
     if (!sn) return false;
     spend(inv, 'undo');
+    S.boostUsed = true;
     feedback(settings, 'undo');
     restoreSnapshot(sn);
   } else if (key === 'slot') {
     spend(inv, 'slot');
+    S.boostUsed = true;
     feedback(settings, 'slot');
     S.bank.buffer.push(null);
     for (const sn of S.snapshots) sn.bank.buffer.push(null);
@@ -805,6 +833,7 @@ function onTap(x, y) {
     snapshot();
     feedback(settings, 'snip');
     spend(inv, 'scissors');
+    S.boostUsed = true;
     saveInventory(localStorage, inv);
     S.cutMode = false;
     depart(rope, now);
@@ -874,6 +903,7 @@ function update(dt, now) {
     S.cutMode = false;
     S.winStars = starsFor(S.movesUsed || 0, S.level.solution.length, S.adContinueUsed);
     if (S.mode === 'level') saveStars(localStorage, S.level.n, S.winStars);
+    taskEvent({ type: 'win', stars: S.winStars, daily: S.mode === 'daily', usedBoost: !!S.boostUsed });
     S.winKeys = adsAvailable() ? ['x3', 'claim'] : ['claim'];
     confetti();
     feedback(settings, 'win');
