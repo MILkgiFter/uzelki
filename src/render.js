@@ -13,30 +13,74 @@ const FONT = 'ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI"
 
 // extra.privacy — показать в настройках «Конфиденциальность» (игрокам из ЕС/UK, где Google этого требует)
 export function computeLayout(W, H, level, extra = {}) {
-  const top = CFG.hudH + CFG.spoolAreaH + CFG.bufferAreaH;
-  const pad = CFG.boardPad;
-  const availW = W - pad * 2;
-  const availH = H - top - pad - CFG.boosterBarH;
-  const cell = Math.min(availW / level.cols, availH / level.rows, CFG.maxCell);
+  const Wd = CFG.wide;
+  const wide = W >= Wd.minW && W > H * Wd.aspect;
+  const U = CFG.ui;
   const frame = CFG.boardFrame;
-  const bw = cell * level.cols;
-  const bh = cell * level.rows;
-  const bx = (W - bw) / 2;
-  const by = top + frame + Math.min(CFG.boardTopGap, Math.max(0, (availH - bh) / 2 - frame));
+  const pad = CFG.boardPad;
+  const hudY = CFG.hudH / 2 + 4;
+  // колонки по бокам доски (только на широком экране); одинаковой ширины — доска остаётся по центру
+  const side = wide ? Math.round(Math.max(Wd.sideMin, Math.min(Wd.sideMax, W * Wd.sideK))) : 0;
+  const lcx = wide ? 12 + side / 2 : W / 2; // центр левой колонки (катушки, буфер)
+  const rcx = wide ? W - 12 - side / 2 : W / 2; // центр правой колонки (бустеры)
+
+  // доска
+  let cell, bx, by, bw, bh;
+  if (wide) {
+    const x0 = 12 + side + Wd.gap;
+    const top = CFG.hudH + Wd.topGap + frame;
+    const availW = W - x0 * 2;
+    const availH = H - top - pad - frame;
+    cell = Math.min(availW / level.cols, availH / level.rows, Wd.maxCell);
+    bw = cell * level.cols;
+    bh = cell * level.rows;
+    bx = (W - bw) / 2;
+    by = top + Math.max(0, (availH - bh) / 2);
+  } else {
+    const top = CFG.hudH + CFG.spoolAreaH + CFG.bufferAreaH;
+    const availW = W - pad * 2;
+    const availH = H - top - pad - CFG.boosterBarH;
+    cell = Math.min(availW / level.cols, availH / level.rows, CFG.maxCell);
+    bw = cell * level.cols;
+    bh = cell * level.rows;
+    bx = (W - bw) / 2;
+    by = top + frame + Math.min(CFG.boardTopGap, Math.max(0, (availH - bh) / 2 - frame));
+  }
   const ropeW = Math.max(CFG.ropeWidthMin, Math.min(CFG.ropeWidthMax, cell * CFG.ropeWidthK));
   const peg = (c, r) => [bx + (c + 0.5) * cell, by + (r + 0.5) * cell];
-  const spoolY = CFG.hudH + CFG.spoolAreaH / 2 - 6;
+
+  // полка с катушками: слева ходы, справа очередь (на широком — в левой колонке, по центру высоты доски)
+  const shelf = wide
+    ? { x: 12, y: Math.max(CFG.hudH + 12, Math.round(by + bh / 2 - (CFG.spoolAreaH + CFG.bufferAreaH) / 2)), w: side, h: CFG.spoolAreaH - 8 }
+    : { x: 12, y: CFG.hudH + 4, w: W - 24, h: CFG.spoolAreaH - 8 };
+  const spoolY = wide ? shelf.y + shelf.h / 2 - 2 : CFG.hudH + CFG.spoolAreaH / 2 - 6;
+  // на широком катушки сжимаются, чтобы не налезать на карточки ходов и очереди
+  const spoolGap = wide ? Math.min(CFG.spoolGap, (shelf.w - 2 * (U.sideCardW + 16)) / Math.max(1, level.slots - 1 + 0.9)) : CFG.spoolGap;
   const slots = [];
-  for (let i = 0; i < level.slots; i++) {
-    slots.push({ x: W / 2 + (i - (level.slots - 1) / 2) * CFG.spoolGap, y: spoolY });
-  }
-  const bufY = CFG.hudH + CFG.spoolAreaH + CFG.bufferAreaH / 2 - 4;
+  for (let i = 0; i < level.slots; i++) slots.push({ x: lcx + (i - (level.slots - 1) / 2) * spoolGap, y: spoolY });
+  const movesCard = { x: shelf.x + 8, y: shelf.y + 10, w: U.sideCardW, h: shelf.h - 20 };
+  const queueCard = { x: shelf.x + shelf.w - 8 - U.sideCardW, y: movesCard.y, w: U.sideCardW, h: movesCard.h };
+
+  // буфер под полкой
+  const bufY = wide ? shelf.y + shelf.h + 4 + CFG.bufferAreaH / 2 : CFG.hudH + CFG.spoolAreaH + CFG.bufferAreaH / 2 - 4;
+  const bufGap = wide ? Math.min(CFG.bufferGap, (side - 24) / level.bufferCap) : CFG.bufferGap;
   const buffer = [];
-  for (let i = 0; i < level.bufferCap; i++) {
-    buffer.push({ x: W / 2 + (i - (level.bufferCap - 1) / 2) * CFG.bufferGap, y: bufY });
+  for (let i = 0; i < level.bufferCap; i++) buffer.push({ x: lcx + (i - (level.bufferCap - 1) / 2) * bufGap, y: bufY });
+  const trayW = level.bufferCap * bufGap + 12;
+  const tray = { x: lcx - trayW / 2, y: bufY - CFG.bufferSlotR - 7, w: trayW, h: CFG.bufferSlotR * 2 + 14 };
+
+  // бустеры: под доской в ряд; на широком — столбиком в правой колонке
+  let boosters;
+  if (wide) {
+    const step = CFG.boosterBarH + 4;
+    const y0 = Math.max(CFG.hudH + 12 + CFG.boosterR + 6, by + bh / 2 - step);
+    boosters = ['undo', 'slot', 'scissors'].map((key, i) => ({ key, x: rcx, y: y0 + i * step, r: CFG.boosterR }));
+  } else {
+    const barY = Math.min(H - CFG.boosterBarH / 2 - 6, by + bh + frame + CFG.boosterBarH / 2 + 2);
+    boosters = ['undo', 'slot', 'scissors'].map((key, i) => ({ key, x: W / 2 + (i - 1) * CFG.boosterGap, y: barY - 8, r: CFG.boosterR }));
   }
-  const U = CFG.ui;
-  const hudY = CFG.hudH / 2 + 4;
+  const toastY = wide ? H - 40 : boosters[0].y - boosters[0].r - 34;
+
   // верх: настройки и рестарт слева, уровень по центру, монеты справа
   const gearBtn = { x: 14 + U.hudBtnR, y: hudY, r: U.hudBtnR };
   const restart = { x: gearBtn.x + U.hudBtnR * 2 + 8, y: hudY, r: U.hudBtnR };
@@ -45,24 +89,9 @@ export function computeLayout(W, H, level, extra = {}) {
   const keys = ['sound', 'music', 'vibro', 'lang', ...(extra.privacy ? ['privacy'] : [])];
   const sp = { x: 14, y: hudY + U.hudBtnR + 12, w: U.settingsW, h: 16 + keys.length * 48 };
   sp.rows = keys.map((key, i) => ({ key, x: sp.x + 10, y: sp.y + 10 + i * 48, w: sp.w - 20, h: 44 }));
-  // полка с катушками: слева ходы, справа очередь
-  const shelf = { x: 12, y: CFG.hudH + 4, w: W - 24, h: CFG.spoolAreaH - 8 };
-  const movesCard = { x: shelf.x + 8, y: shelf.y + 10, w: U.sideCardW, h: shelf.h - 20 };
-  const queueCard = { x: shelf.x + shelf.w - 8 - U.sideCardW, y: movesCard.y, w: U.sideCardW, h: movesCard.h };
-  const trayW = level.bufferCap * CFG.bufferGap + 12;
-  const tray = { x: W / 2 - trayW / 2, y: bufY - CFG.bufferSlotR - 7, w: trayW, h: CFG.bufferSlotR * 2 + 14 };
-  const barY = Math.min(H - CFG.boosterBarH / 2 - 6, by + bh + frame + CFG.boosterBarH / 2 + 2);
-  const boosters = ['undo', 'slot', 'scissors'].map((key, i) => ({
-    key,
-    x: W / 2 + (i - 1) * CFG.boosterGap,
-    y: barY - 8,
-    r: CFG.boosterR,
-  }));
-  const dockW = Math.min(W - 24, CFG.boosterGap * 3 + 12);
-  const dock = { x: W / 2 - dockW / 2, y: barY - 8 - CFG.boosterR - 12, w: dockW, h: CFG.boosterR * 2 + 46 };
   // вся середина шапки (плашка уровня) — открывает карту уровней
   const levelPill = { x: restart.x + restart.r + 6, y: hudY - 22, w: coinsBtn.x - 6 - (restart.x + restart.r + 6), h: 44 };
-  return { W, H, cell, bx, by, bw, bh, ropeW, peg, slots, buffer, restart, gearBtn, settingsPanel: sp, coinsBtn, boosters, shelf, movesCard, queueCard, tray, dock, levelPill };
+  return { W, H, wide, cell, bx, by, bw, bh, ropeW, peg, slots, buffer, restart, gearBtn, settingsPanel: sp, coinsBtn, boosters, shelf, movesCard, queueCard, tray, toastY, levelPill };
 }
 
 // Кривая верёвки в пикселях (та же, по которой считаются пересечения)
@@ -1302,7 +1331,7 @@ function drawToast(ctx, S, L, now) {
   ctx.globalAlpha = alpha;
   ctx.font = `800 15px ${FONT}`;
   const w = ctx.measureText(S.toast.text).width + 32;
-  const y = L.boosters[0].y - L.boosters[0].r - 34;
+  const y = L.toastY;
   ctx.fillStyle = C.outline;
   rrect(ctx, L.W / 2 - w / 2, y - 18, w, 36, 18);
   ctx.fill();

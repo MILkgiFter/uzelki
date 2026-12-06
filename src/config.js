@@ -36,6 +36,8 @@ export const CFG = {
   coilFlyMs: 300,
   toastMs: 1800,
   boardPad: 18,
+  // Широкий экран (компьютер, CrazyGames): катушки и буфер — левая колонка, бустеры — правая, доска крупно по центру
+  wide: { minW: 700, aspect: 1.15, sideMin: 300, sideMax: 380, sideK: 0.26, gap: 18, topGap: 44, maxCell: 120 },
   boardTopGap: 10, // доска прижата к буферу, снизу место под бустеры
   boosterBarH: 92,
   boosterGap: 96,
