@@ -21,6 +21,7 @@ import { tasksEvent, tasksStatus, claimTask } from './tasks.js';
 import { addToPiggy, breakPiggy } from './piggy.js';
 import { portalGameplay, portalHappy } from './portal.js';
 import { initAnalytics, track } from './analytics.js';
+import { scheduleReminders, askReminders } from './notify.js';
 import { starsFor, saveStars, loadStars, bumpMaxLevel, loadMaxLevel, dailyState, completeDaily, dailyReward, dailyLevel } from './progress.js';
 import { mapLayout } from './render.js';
 
@@ -698,6 +699,7 @@ async function claimWin(withAd) {
     // испытание дня: серия и награда, потом — обратно на свой уровень и карта
     const day = S.daily.day;
     completeDaily(localStorage, day);
+    askReminders(localStorage, reminderText, true); // первое испытание дня — лучший момент спросить разрешение
     addCoins(S.winCoins * mult);
   fillPiggy(S.winCoins);
     feedback(settings, 'coin');
@@ -819,6 +821,7 @@ function onTap(x, y) {
     if (row && row.key === 'lang') {
       // следующий язык по кругу; выбор запоминается
       setLang(LANGS[(LANGS.indexOf(getLang()) + 1) % LANGS.length], true);
+      scheduleReminders(reminderText, dailyDoneToday()); // тексты напоминаний на новом языке
       feedback(settings, 'click');
       return;
     }
@@ -1093,6 +1096,10 @@ requestAnimationFrame(frame);
 const nextFrames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 runSplash({ ready: (threeReady || Promise.resolve()).then(nextFrames), skip: query.has('demo') || query.has('nosplash') }).then(markGameReady);
 initAnalytics(getLang());
+// напоминания на телефоне: тексты на текущем языке; переставляем при каждом запуске
+const reminderText = (key) => ({ title: tr('notify.' + key), body: tr('notify.' + key + 'Sub') });
+const dailyDoneToday = () => dailyState(localStorage, todayIndex()).done;
+scheduleReminders(reminderText, dailyDoneToday());
 initAds({ onAdState, dev: import.meta.env.DEV }).then(() => {
   applyPlatformLang(platformLang());
   if (privacyNeeded()) resize(); // появился пункт «Конфиденциальность»

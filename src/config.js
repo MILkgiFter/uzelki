@@ -234,6 +234,17 @@ export const CFG = {
     tutorialUntil: 2, // на этих уровнях показываем руку-подсказку
   },
 
+  // Напоминания на Android (src/notify.js)
+  notify: {
+    askedKey: 'uzelki.notifyAsked', // разрешение уже спрашивали
+    channel: 'reminders',
+    icon: 'ic_stat_knots', // android/app/src/main/res/drawable
+    hour: 19, // во сколько напоминать (местное время)
+    minAheadMs: 2 * 3600 * 1000, // сегодня — если до напоминания хотя бы столько
+    backDays: [3, 7], // «верёвки скучают» — через столько дней без игры
+    ids: { daily: 1, back: 10 },
+  },
+
   // Аналитика (src/analytics.js): Firebase, только в приложении и только с согласия
   analytics: { queue: 60 }, // столько событий копим до решения о согласии
 

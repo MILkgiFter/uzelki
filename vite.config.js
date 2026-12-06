@@ -55,7 +55,7 @@ function frameSink() {
 // Вход — src/boot.js (сначала их SDK и хранилище прогресса, потом игра); язык по умолчанию английский
 // (требование CrazyGames, русский — в настройках); AdMob заменён пустышкой —
 // порталы разрешают только свою рекламу. Обычная сборка и Яндекс — как раньше (__PORTAL__ = '').
-const NATIVE = ['@capacitor-community/admob', '@capacitor-firebase/analytics'];
+const NATIVE = ['@capacitor-community/admob', '@capacitor-firebase/analytics', '@capacitor/local-notifications'];
 const stub = path.resolve('src/native-stub.js');
 // JS-SDK Firebase не нужен ни в одной сборке (аналитика только нативная) — src/firebase-stub.js
 const FIREBASE_WEB = { 'firebase/analytics': path.resolve('src/firebase-stub.js'), 'firebase/app': path.resolve('src/firebase-stub.js') };

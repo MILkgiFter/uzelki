@@ -5,4 +5,5 @@ export const RewardAdPluginEvents = {};
 export const InterstitialAdPluginEvents = {};
 export const AdmobConsentStatus = {};
 export const FirebaseAnalytics = undefined;
+export const LocalNotifications = undefined;
 export default {};

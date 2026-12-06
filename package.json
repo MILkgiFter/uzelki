@@ -21,6 +21,7 @@
     "@capacitor-firebase/analytics": "^8.7.0",
     "@capacitor/android": "^8.6.3",
     "@capacitor/core": "^8.6.3",
+    "@capacitor/local-notifications": "^8.3.1",
     "cordova-plugin-purchase": "^13.20.0",
     "three": "^0.170.0"
   }
