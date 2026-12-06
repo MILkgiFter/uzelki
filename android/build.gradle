@@ -21,6 +21,11 @@ allprojects {
     repositories {
         google()
         mavenCentral()
+        // Яндекс выкладывает свежие версии рекламного SDK только сюда
+        maven {
+            url = uri('https://ads.maven.yandex.net/')
+            content { includeGroup('com.yandex.android') }
+        }
     }
 }
 

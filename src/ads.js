@@ -1,11 +1,13 @@
 // Реклама. Источник выбирается сам:
-//  • Android-приложение (Capacitor + плагин @capacitor-community/admob, грузится только там);
+//  • Android-приложение: AdMob (плагин @capacitor-community/admob, грузится только там), а если он ролик
+//    не дал (например, в России) — реклама Яндекса (свой плагин YandexAdsPlugin.java);
 //  • Яндекс Игры — их SDK (/sdk.js доступен только на их хостинге);
 //  • режим разработки — тестовая «реклама» на 1.5 с, чтобы проверять сценарии в браузере;
 //  • иначе (обычный сайт) рекламы нет: кнопки «за рекламу» не показываются.
 // Ошибки рекламы никогда не ломают игру: не загрузилась — просто нет награды.
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { analyticsAllowed, setAnalyticsConsent, track } from './analytics.js';
+import { withBackup, adsConsentAllowed } from './ad-sources.js';
 import { CFG } from './config.js';
 import { PORTAL, initPortal, portalAd, portalReady } from './portal.js';
 import {
@@ -37,8 +39,9 @@ export async function showPrivacyOptions() {
   }
 }
 
-// согласие на аналитику — по выбору в форме UMP (TcfPlugin.java читает цели IAB TCF)
+// согласие на аналитику и персональную рекламу — по выбору в форме UMP (TcfPlugin.java читает цели IAB TCF)
 const Tcf = registerPlugin('Tcf');
+let adsConsent = false;
 async function applyAnalyticsConsent(status) {
   let purposes = '';
   if (status === 'OBTAINED') {
@@ -49,6 +52,8 @@ async function applyAnalyticsConsent(status) {
     }
   }
   setAnalyticsConsent(analyticsAllowed(status, purposes));
+  adsConsent = adsConsentAllowed(status, purposes);
+  if (yandexMobileOn) YandexAds.setConsent({ value: adsConsent }).catch(() => {}); // игрок поменял выбор
 }
 
 async function admobProvider(AdMob) {
@@ -65,7 +70,7 @@ async function admobProvider(AdMob) {
     } catch {
       // без формы реклама показывается неперсонализированной
     }
-    applyAnalyticsConsent(status);
+    await applyAnalyticsConsent(status);
     await AdMob.initialize({ initializeForTesting: A.testing });
   } catch {
     return null;
@@ -79,6 +84,9 @@ async function admobProvider(AdMob) {
         await AdMob.prepareRewardVideoAd({ adId: A.rewardedId, isTesting: A.testing });
         const r = await AdMob.showRewardVideoAd();
         if (r && (r.amount > 0 || r.type)) earned = true;
+      } catch (e) {
+        // закрыл, не досмотрев, — это ответ; остальное — «рекламы нет», пусть пробует запасной источник
+        if (!earned && e?.code !== 'REWARDED_AD_CANCELLED') throw e;
       } finally {
         sub?.remove?.();
       }
@@ -89,6 +97,28 @@ async function admobProvider(AdMob) {
       await AdMob.showInterstitial();
       return true;
     },
+  };
+}
+
+// ---------- Реклама Яндекса (Android) ----------
+
+const YandexAds = registerPlugin('YandexAds');
+let yandexMobileOn = false;
+
+async function yandexMobileProvider() {
+  const Y = CFG.ads.yandexMobile;
+  if (!Y.enabled || !Capacitor.isPluginAvailable('YandexAds')) return null;
+  try {
+    await YandexAds.setConsent({ value: adsConsent }); // обязательно до запуска SDK
+  } catch {
+    return null;
+  }
+  yandexMobileOn = true;
+  YandexAds.init().catch(() => {}); // не ждём: без сети запуск может тянуться, а SDK сам дождётся его перед показом
+  return {
+    name: 'yandex-mobile',
+    rewarded: async () => !!(await YandexAds.showRewarded({ unitId: Y.rewardedId })).earned,
+    interstitial: async () => !!(await YandexAds.showInterstitial({ unitId: Y.interstitialId })).shown,
   };
 }
 
@@ -196,6 +226,7 @@ export async function initAds({ onAdState, dev = false } = {}) {
       provider = null; // плагин не загрузился — играем без рекламы
     }
     if (!provider) setAnalyticsConsent(false); // согласие не выяснили — не собираем
+    provider = withBackup(provider, await yandexMobileProvider());
   }
   try {
     if (!provider) provider = await crazyProvider();

@@ -143,6 +143,12 @@ export const CFG = {
       rewardedId: 'ca-app-pub-7222055770291725/6682088601',
       interstitialId: 'ca-app-pub-7222055770291725/7874529584',
     },
+    // Реклама Яндекса в Android: запасная, когда AdMob не дал ролик. Пока демо-блоки; свои — из кабинета РСЯ (R-M-…)
+    yandexMobile: {
+      enabled: true,
+      rewardedId: 'demo-rewarded-yandex',
+      interstitialId: 'demo-interstitial-yandex',
+    },
   },
 
   // Покупки за реальные деньги (Google Play). Цены задаются в консоли стора.

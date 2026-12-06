@@ -26,6 +26,10 @@ android {
             keyPassword System.getenv('UZELKI_KEY_PASS')
         }
     }
+    // SDK Яндекса ломает релизную сборку, как только выйдет его новая версия — обновляем сами (variables.gradle)
+    lint {
+        disable 'YandexAdsSdkOutdatedVersion'
+    }
     buildTypes {
         release {
             signingConfig System.getenv('UZELKI_KEY_PASS') ? signingConfigs.release : null
@@ -47,6 +51,7 @@ dependencies {
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
+    implementation "com.yandex.android:mobileads:$yandexMobileAdsVersion" // реклама Яндекса, см. YandexAdsPlugin.java
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
