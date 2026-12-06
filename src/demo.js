@@ -15,10 +15,21 @@ export async function runDemo(api) {
   const savedInv = { ...api.inv };
   Object.assign(api.inv, CFG.boosters.start);
 
-  // 1080×1920: логический экран 405×720, плотность 2.667
+  // 1080×1920: логический экран 405×720, плотность 2.667; ?wide — 1920×1080 (экран 1280×720, широкая раскладка)
+  // ?clean — без надписей (видео для площадок: только геймплей)
+  const wide = params.has('wide');
+  const clean = params.has('clean');
   // 3D-модуль грузится асинхронно — дождаться его, чтобы ролик был в нужной графике
   for (let i = 0; i < 100 && api.is3DPending(); i++) await new Promise((r) => setTimeout(r, 100));
-  api.setView({ W: 405, H: 720, dpr: 1080 / 405 });
+  // ?size=1080x1620 — любой кадр (логическая высота 720, ширина по пропорции); например 2:3 для видео CrazyGames
+  const size = /^(\d+)x(\d+)$/.exec(params.get('size') || '');
+  api.setView(
+    size
+      ? { W: (720 * size[1]) / size[2], H: 720, dpr: size[2] / 720 }
+      : wide
+        ? { W: 1280, H: 720, dpr: 1920 / 1280 }
+        : { W: 405, H: 720, dpr: 1080 / 405 },
+  );
   api.loadLevel(level);
   const S = api.state;
   S.showTaps = true;
@@ -72,8 +83,8 @@ export async function runDemo(api) {
   api.advance(1000 / fps, fps);
   // зацепка в первые секунды: ?hook=hard|big|heart|bomb (по умолчанию — «Сможешь распутать?»)
   const hook = params.get('hook');
-  S.caption = { text: tr(hook ? 'demo.hook.' + hook : 'demo.hook'), from: api.now(), to: api.now() + 2200, size: 28 };
-  await wait(1000);
+  if (!clean) S.caption = { text: tr(hook ? 'demo.hook.' + hook : 'demo.hook'), from: api.now(), to: api.now() + 2200, size: 28 };
+  await wait(clean ? 400 : 1000);
 
   for (const m of S.level.solution) {
     let guard = 0;
@@ -86,8 +97,10 @@ export async function runDemo(api) {
   while (!S.won && guard++ < 200) await wait(1000 / fps);
   await wait(1300);
   // в конце — название и призыв
-  S.caption = { text: tr('demo.cta'), from: api.now(), to: api.now() + 2600, size: 28, y: api.layout.H * 0.2 };
-  await wait(2300);
+  if (!clean) {
+    S.caption = { text: tr('demo.cta'), from: api.now(), to: api.now() + 2600, size: 28, y: api.layout.H * 0.2 };
+    await wait(2300);
+  }
 
   await fetch('/__frames/done', { method: 'POST', body: JSON.stringify({ fps, frames: frame, level, won: S.won }) });
   // вернуть прогресс и настройки игрока
