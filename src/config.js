@@ -143,11 +143,11 @@ export const CFG = {
       rewardedId: 'ca-app-pub-7222055770291725/6682088601',
       interstitialId: 'ca-app-pub-7222055770291725/7874529584',
     },
-    // Реклама Яндекса в Android: запасная, когда AdMob не дал ролик. Пока демо-блоки; свои — из кабинета РСЯ (R-M-…)
+    // Реклама Яндекса в Android: запасная, когда AdMob не дал ролик. Блоки РСЯ; для проверки — demo-rewarded-yandex, demo-interstitial-yandex
     yandexMobile: {
       enabled: true,
-      rewardedId: 'demo-rewarded-yandex',
-      interstitialId: 'demo-interstitial-yandex',
+      rewardedId: 'R-M-20601368-1',
+      interstitialId: 'R-M-20601368-2',
     },
   },
 

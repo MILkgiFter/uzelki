@@ -1,6 +1,7 @@
 // Реклама. Источник выбирается сам:
 //  • Android-приложение: AdMob (плагин @capacitor-community/admob, грузится только там), а если он ролик
-//    не дал (например, в России) — реклама Яндекса (свой плагин YandexAdsPlugin.java);
+//    не дал (например, в России) — реклама Яндекса (свой плагин YandexAdsPlugin.java).
+//    В сборке для RuStore (PORTAL 'rustore') — только Яндекс, от AdMob остаётся лишь форма согласия;
 //  • Яндекс Игры — их SDK (/sdk.js доступен только на их хостинге);
 //  • режим разработки — тестовая «реклама» на 1.5 с, чтобы проверять сценарии в браузере;
 //  • иначе (обычный сайт) рекламы нет: кнопки «за рекламу» не показываются.
@@ -56,21 +57,24 @@ async function applyAnalyticsConsent(status) {
   if (yandexMobileOn) YandexAds.setConsent({ value: adsConsent }).catch(() => {}); // игрок поменял выбор
 }
 
+// согласие (GDPR/UMP): форма только там, где обязательна
+async function askConsent(AdMob) {
+  admob = AdMob;
+  let status = '';
+  try {
+    const info = await AdMob.requestConsentInfo();
+    status = info?.status || '';
+    privacyRequired = info?.privacyOptionsRequirementStatus === 'REQUIRED';
+    if (info?.isConsentFormAvailable && status === 'REQUIRED') status = (await AdMob.showConsentForm())?.status || status;
+  } catch {
+    // без формы реклама показывается неперсонализированной
+  }
+  await applyAnalyticsConsent(status);
+}
+
 async function admobProvider(AdMob) {
   const A = CFG.ads.admob;
-  admob = AdMob;
   try {
-    // согласие (GDPR/UMP): форма только там, где обязательна
-    let status = '';
-    try {
-      const info = await AdMob.requestConsentInfo();
-      status = info?.status || '';
-      privacyRequired = info?.privacyOptionsRequirementStatus === 'REQUIRED';
-      if (info?.isConsentFormAvailable && status === 'REQUIRED') status = (await AdMob.showConsentForm())?.status || status;
-    } catch {
-      // без формы реклама показывается неперсонализированной
-    }
-    await applyAnalyticsConsent(status);
     await AdMob.initialize({ initializeForTesting: A.testing });
   } catch {
     return null;
@@ -219,13 +223,17 @@ function devProvider() {
 export async function initAds({ onAdState, dev = false } = {}) {
   if (onAdState) onState = onAdState;
   if (Capacitor.isNativePlatform()) {
+    const rustore = PORTAL === 'rustore';
+    let asked = false;
     try {
       const m = await import('@capacitor-community/admob');
-      provider = await admobProvider(m.AdMob);
+      await askConsent(m.AdMob);
+      asked = true;
+      if (!rustore) provider = await admobProvider(m.AdMob);
     } catch {
-      provider = null; // плагин не загрузился — играем без рекламы
+      provider = null; // плагин не загрузился — останется реклама Яндекса
     }
-    if (!provider) setAnalyticsConsent(false); // согласие не выяснили — не собираем
+    if (!asked || (!provider && !rustore)) setAnalyticsConsent(false); // согласие не выяснили — не собираем
     provider = withBackup(provider, await yandexMobileProvider());
   }
   try {
