@@ -1097,6 +1097,8 @@ export function shopLayout(L, shop) {
     y += 26;
     rows.push({ kind: 'coinAd', y, h: 52 });
     y += 58;
+    rows.push({ kind: 'boosterAd', y, h: 52 });
+    y += 58;
   }
   if (shop.items.length) {
     heads.push({ text: tr('shop.buy'), y });
@@ -1216,6 +1218,36 @@ function rowIconCircle(ctx, x, y, col) {
   toonCircle(ctx, x, y, 19, col, { depth: 3 });
 }
 
+// Копилка-свинка: розовый кружок, пятачок, ухо, щель для монет
+function drawPiggy(ctx, x, y, r) {
+  ctx.save();
+  toonCircle(ctx, x, y, r, { main: '#FF9DB5', shade: '#F07F9C', dark: '#C85573' }, { depth: 2 });
+  ctx.strokeStyle = C.outline;
+  ctx.lineWidth = 2;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x - r * 0.35, y - r * 0.78);
+  ctx.lineTo(x + r * 0.35, y - r * 0.78);
+  ctx.stroke();
+  ctx.fillStyle = '#F07F9C';
+  ctx.beginPath();
+  ctx.ellipse(x, y + r * 0.2, r * 0.42, r * 0.3, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = C.outline;
+  for (const dx of [-0.16, 0.16]) {
+    ctx.beginPath();
+    ctx.arc(x + r * dx, y + r * 0.2, r * 0.07, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  for (const dx of [-0.42, 0.42]) {
+    ctx.beginPath();
+    ctx.arc(x + r * dx, y - r * 0.22, r * 0.09, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 function drawShop(ctx, S, L, now) {
   const sh = shopLayout(L, S.shop);
   const a = Math.max(0, Math.min(1, (now - S.shop.openedAt) / 220));
@@ -1281,9 +1313,19 @@ function drawShop(ctx, S, L, now) {
       title = tr('shop.coinAd', { n: CFG.economy.coinAdReward });
       sub = tr('shop.left', { n: S.shop.coinAdsLeft });
       pillButton(ctx, btn, tr('shop.watch'), { primary: true, ad: true, enabled: S.shop.coinAdsLeft > 0 });
+    } else if (r.kind === 'boosterAd') {
+      rowIconCircle(ctx, r.x + 30, cy, TOON.green);
+      ctx.font = `900 18px ${FONT}`;
+      ctx.textAlign = 'center';
+      inkText(ctx, '?', r.x + 30, cy + 1, '#FFFFFF', 3);
+      title = tr('shop.boosterAd');
+      sub = tr('shop.left', { n: S.shop.boosterAdsLeft });
+      pillButton(ctx, btn, tr('shop.watch'), { primary: true, ad: true, enabled: S.shop.boosterAdsLeft > 0 });
     } else {
       const it = S.shop.items.find((p) => p.id === r.id);
-      if (it.id === 'no_ads') {
+      if (it.piggy !== undefined) {
+        drawPiggy(ctx, r.x + 30, cy, 18);
+      } else if (it.id === 'no_ads') {
         rowIconCircle(ctx, r.x + 30, cy, TOON.red);
         ctx.font = `900 13px ${FONT}`;
         ctx.textAlign = 'center';
@@ -1305,7 +1347,7 @@ function drawShop(ctx, S, L, now) {
         for (let i = 0; i < n; i++) drawCoin(ctx, r.x + 30 + (i - (n - 1) / 2) * 7, cy - i * 3 + (n - 1), 14);
       }
       title = tr('product.' + it.id + '.title');
-      sub = it.offer && !it.owned ? tr('offer.left', { t: formatLeft(S.offerLeft) }) : tr('product.' + it.id + '.desc');
+      sub = it.offer && !it.owned ? tr('offer.left', { t: formatLeft(S.offerLeft) }) : tr('product.' + it.id + '.desc', { n: it.piggy ?? 0 });
       if (it.owned) pillButton(ctx, btn, tr('shop.owned'), { enabled: false });
       else pillButton(ctx, btn, it.price || '—', { primary: true, enabled: it.available });
     }
@@ -2101,7 +2143,10 @@ export function mapLayout(L, info, scroll) {
   const tasks = { x: pad, y, w: L.W - pad * 2, h: 44 + list.length * rowH + 30 };
   const taskRows = list.map((item, i) => {
     const ry = tasks.y + 44 + i * rowH;
-    return { item, y: ry, btn: { x: tasks.x + tasks.w - 104, y: ry + 6, w: 92, h: 36 } };
+    const btn = { x: tasks.x + tasks.w - 104, y: ry + 6, w: 92, h: 36 };
+    // выполнено и есть реклама — рядом «×2 за рекламу»
+    const btnAd = info.ads && item.done && !item.got ? { x: btn.x - 68, y: btn.y, w: 60, h: 36 } : null;
+    return { item, y: ry, btn, btnAd };
   });
   if (list.length) y += tasks.h + 22;
   else y += 8;
@@ -2134,7 +2179,7 @@ function drawTasks(ctx, ml) {
   for (const r of ml.taskRows) {
     const it = r.item;
     const tx = b.x + 18;
-    const tw = r.btn.x - tx - 12;
+    const tw = (r.btnAd || r.btn).x - tx - 12;
     ctx.textAlign = 'left';
     ctx.font = `800 14px ${FONT}`;
     ctx.fillStyle = it.got ? C.textSoft : C.inkText;
@@ -2161,7 +2206,10 @@ function drawTasks(ctx, ml) {
       ctx.textAlign = 'center';
       ctx.font = `900 18px ${FONT}`;
       inkText(ctx, '✓', cx, cy, TOON.green.main, 4);
-    } else if (it.done) pillButton(ctx, r.btn, tr('tasks.claim'), { primary: true });
+    } else if (it.done) {
+      pillButton(ctx, r.btn, tr('tasks.claim'), { primary: true });
+      if (r.btnAd) pillButton(ctx, r.btnAd, '×' + CFG.economy.taskAdMultiplier, { ad: true });
+    }
     else {
       drawCoin(ctx, cx - 18, cy, 10);
       ctx.textAlign = 'left';

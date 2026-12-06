@@ -64,12 +64,13 @@ export function dayIndex(date) {
   return Math.floor((date.getTime() - date.getTimezoneOffset() * 60000) / 86400000);
 }
 
-// { day, inter, coinAds } — показы за сегодня (для дневных лимитов)
+// { day, inter, coinAds, boosterAds } — показы за сегодня (для дневных лимитов)
 export function adStats(storage, day) {
   let s = readJSON(storage, E().adStatsKey, null);
-  if (!s || typeof s !== 'object' || s.day !== day) s = { day, inter: 0, coinAds: 0 };
+  if (!s || typeof s !== 'object' || s.day !== day) s = { day, inter: 0, coinAds: 0, boosterAds: 0 };
   s.inter = Number(s.inter) || 0;
   s.coinAds = Number(s.coinAds) || 0;
+  s.boosterAds = Number(s.boosterAds) || 0;
   return s;
 }
 
@@ -82,6 +83,23 @@ export function bumpAdStat(storage, day, field) {
 
 export function coinAdsLeft(storage, day) {
   return Math.max(0, E().coinAdDailyCap - adStats(storage, day).coinAds);
+}
+
+// Бесплатный бустер за рекламу: сколько раз ещё сегодня
+export function boosterAdsLeft(storage, day) {
+  return Math.max(0, E().boosterAdDailyCap - adStats(storage, day).boosterAds);
+}
+
+// Какой бустер подарить: случайный, но тех, которых у игрока меньше, чаще
+export function freeBooster(inv, rand = Math.random) {
+  const keys = ['undo', 'slot', 'scissors'];
+  const w = keys.map((k) => 1 / (1 + (inv[k] || 0)));
+  let x = rand() * w.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < keys.length; i++) {
+    x -= w[i];
+    if (x <= 0) return keys[i];
+  }
+  return keys[keys.length - 1];
 }
 
 // Показывать ли рекламу между уровнями.

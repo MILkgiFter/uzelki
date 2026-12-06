@@ -11,13 +11,14 @@ import { initGL, resizeGL, renderGL, glReady, setGLStyle } from './glrender.js';
 import { computeLayout, draw, hitRope, ropePixels, cardButtons, winButtonsTop, loseButtonsTop, shopLayout, offerLayout } from './render.js';
 import {
   loadCoins, saveCoins, winReward, buyBoosterWithCoins, noAdsBought, setNoAds,
-  coinAdsLeft, bumpAdStat, dayIndex, grantsFor, applyGrant,
+  coinAdsLeft, boosterAdsLeft, freeBooster, bumpAdStat, dayIndex, grantsFor, applyGrant,
   addPlaySec, loadPlaySec, offerShownAt, markOfferShown, shouldShowOffer, offerLeftSec,
 } from './economy.js';
 import { initAds, adsAvailable, adProvider, showRewarded, betweenLevels, markGameReady, platformLang, privacyNeeded, showPrivacyOptions } from './ads.js';
 import { initShop, shopAvailable, shopItems, productItem, starterOwned, buy, restore } from './shop.js';
 import { runSplash } from './splash.js';
 import { tasksEvent, tasksStatus, claimTask } from './tasks.js';
+import { addToPiggy, breakPiggy } from './piggy.js';
 import { portalGameplay, portalHappy } from './portal.js';
 import { initAnalytics, track } from './analytics.js';
 import { starsFor, saveStars, loadStars, bumpMaxLevel, loadMaxLevel, dailyState, completeDaily, dailyReward, dailyLevel } from './progress.js';
@@ -97,7 +98,7 @@ function taskEvent(ev) {
 let map = null;
 const todayIndex = () => dayIndex(new Date());
 function mapInfo() {
-  return { max: loadMaxLevel(localStorage), stars: loadStars(localStorage), daily: dailyState(localStorage, todayIndex()), tasks: tasksStatus(loadTasks(), todayIndex()), current: S.mode === 'level' ? S.level.n : null };
+  return { max: loadMaxLevel(localStorage), stars: loadStars(localStorage), daily: dailyState(localStorage, todayIndex()), tasks: tasksStatus(loadTasks(), todayIndex()), ads: adsAvailable(), current: S.mode === 'level' ? S.level.n : null };
 }
 function openMap() {
   const info = mapInfo();
@@ -109,6 +110,17 @@ function openMap() {
   if (node) map.scroll = Math.max(0, Math.min(ml.maxScroll, node.y - L.H * 0.5));
   feedback(settings, 'click');
 }
+// Забрать награду за задание; withAd — ×2 за рекламу
+async function claimTaskReward(id, kind, withAd) {
+  if (withAd && !(await rewarded())) return;
+  const { state, coins } = claimTask(loadTasks(), todayIndex(), id);
+  if (!coins) return;
+  localStorage.setItem(CFG.tasks.key, JSON.stringify(state));
+  addCoins(coins * (withAd ? CFG.economy.taskAdMultiplier : 1));
+  track('task_claim', { task: kind, ad: withAd ? 1 : 0 });
+  feedback(settings, 'coin');
+}
+
 function mapTap(x, y) {
   const info = mapInfo();
   const ml = mapLayout(L, info, map.scroll);
@@ -120,12 +132,13 @@ function mapTap(x, y) {
   }
   if (y < ml.headH) return; // под шапкой — прокрученные невидимые кнопки
   for (const r of ml.taskRows) {
-    if (!r.item.done || r.item.got || !inRect(x, y, r.btn)) continue;
-    const { state, coins } = claimTask(loadTasks(), todayIndex(), r.item.id);
-    track('task_claim', { task: r.item.kind });
-    localStorage.setItem(CFG.tasks.key, JSON.stringify(state));
-    addCoins(coins);
-    feedback(settings, 'coin');
+    if (!r.item.done || r.item.got) continue;
+    if (r.btnAd && inRect(x, y, r.btnAd)) {
+      claimTaskReward(r.item.id, r.item.kind, true);
+      return;
+    }
+    if (!inRect(x, y, r.btn)) continue;
+    claimTaskReward(r.item.id, r.item.kind, false);
     return;
   }
   if (inRect(x, y, ml.dailyBtn) && !info.daily.done) {
@@ -175,6 +188,7 @@ function closeIntro() {
 }
 
 // opts.daily = { day, seed } — испытание дня (своя раскладка, своя награда, после — карта)
+let pendingToast = null; // подсказка, которую надо показать уже на следующем уровне
 function loadLevel(n, opts = {}) {
   portalGameplay(true);
   track('level_start', { level_name: opts.daily ? 'daily' : String(n), level: opts.daily ? 0 : n });
@@ -234,6 +248,10 @@ function loadLevel(n, opts = {}) {
   }
   resize();
   recompute();
+  if (pendingToast) {
+    toast(pendingToast);
+    pendingToast = null;
+  }
 }
 
 // ---------- Распутывание ----------
@@ -569,6 +587,12 @@ function addCoins(n) {
   saveCoins(localStorage, player.coins);
 }
 
+// Копилка: доля награды за победу (только где есть покупки); один раз подскажем, когда полная
+function fillPiggy(coins) {
+  if (!shopAvailable() || query.has('demo')) return;
+  if (addToPiggy(localStorage, coins).full) pendingToast = tr('toast.piggyFull');
+}
+
 // ---------- Спецпредложение ----------
 // offerAt — когда показали окно (мс, хранится); offerWin — открытое окно (живёт поверх смены уровня)
 let offerAt = offerShownAt(localStorage);
@@ -615,6 +639,7 @@ function shopState() {
     items: shopAvailable() ? shopItems(player.noAds, offerLeft() > 0) : [],
     freeAvailable: adsAvailable(),
     coinAdsLeft: coinAdsLeft(localStorage, today()),
+    boosterAdsLeft: boosterAdsLeft(localStorage, today()),
   };
 }
 
@@ -633,6 +658,7 @@ function refreshShop() {
 function deliver(productId) {
   track('iap_delivered', { item_id: productId });
   const g = grantsFor(productId);
+  if (productId === CFG.piggy.product) g.coins = (g.coins || 0) + breakPiggy(localStorage); // разбили копилку
   applyGrant(player, g);
   saveCoins(localStorage, player.coins);
   saveInventory(localStorage, inv);
@@ -673,12 +699,14 @@ async function claimWin(withAd) {
     const day = S.daily.day;
     completeDaily(localStorage, day);
     addCoins(S.winCoins * mult);
+  fillPiggy(S.winCoins);
     feedback(settings, 'coin');
     loadLevel(parseInt(localStorage.getItem(CFG.saveKey) || '1', 10) || 1);
     openMap();
     return;
   }
   addCoins(S.winCoins * mult);
+  fillPiggy(S.winCoins);
   feedback(settings, 'coin');
   if (S.replay) {
     // переигранный старый уровень — обратно к своему и на карту (звёзды уже записаны)
@@ -735,6 +763,18 @@ async function onShopTap(x, y) {
     if (!(await rewarded())) return;
     bumpAdStat(localStorage, today(), 'coinAds');
     addCoins(CFG.economy.coinAdReward);
+    feedback(settings, 'coin');
+  } else if (row.kind === 'boosterAd') {
+    if (S.shop.boosterAdsLeft <= 0) {
+      toast(tr('toast.adsDone'));
+      return;
+    }
+    if (!(await rewarded())) return;
+    bumpAdStat(localStorage, today(), 'boosterAds');
+    const key = freeBooster(inv);
+    inv[key] = Math.min(CFG.boosters.max, inv[key] + 1);
+    saveInventory(localStorage, inv);
+    toast(tr('toast.boosterGot', { b: tr('booster.' + key) }));
     feedback(settings, 'coin');
   } else if (row.kind === 'product') {
     const it = S.shop.items.find((p) => p.id === row.id);

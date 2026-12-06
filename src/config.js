@@ -122,6 +122,8 @@ export const CFG = {
     winAdMultiplier: 3, // «забрать ×3» за рекламу
     coinAdReward: 40, // монет за рекламу в магазине
     coinAdDailyCap: 6, // столько раз в день
+    boosterAdDailyCap: 1, // бесплатный бустер за рекламу — раз в день
+    taskAdMultiplier: 2, // «забрать ×2» за рекламу в заданиях
     prices: { undo: 60, slot: 90, scissors: 120 },
   },
 
@@ -152,7 +154,18 @@ export const CFG = {
     { id: 'coins_huge', type: 'cons', grant: { coins: 9000 } },
     // спецпредложение: то же, что стартовый набор, дешевле; продаётся только пока идёт таймер
     { id: 'starter_offer', type: 'non', offer: true, grant: { noAds: true, coins: 500, undo: 5, slot: 5, scissors: 5 } },
+    // копилка: выдаёт столько монет, сколько накопилось (src/piggy.js)
+    { id: 'piggy_bank', type: 'cons', piggy: true, grant: {} },
   ],
+
+  // Копилка (src/piggy.js): доля монет с победы сверх награды, разбить — покупкой piggy_bank
+  piggy: {
+    key: 'uzelki.piggy',
+    product: 'piggy_bank',
+    share: 0.5, // какая часть награды за уровень падает в копилку
+    max: 2000, // больше не копится — пора разбивать
+    min: 300, // раньше продавать нечего
+  },
 
   // Окно спецпредложения: один раз, когда игрок втянулся
   offer: {

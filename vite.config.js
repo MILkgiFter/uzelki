@@ -71,6 +71,8 @@ export default defineConfig(({ mode }) => {
       frameSink(),
       ...(crazy ? [{ name: 'crazy-boot', transformIndexHtml: { order: 'pre', handler: (html) => html.replace('/src/main.js', '/src/boot.js').replace("(q || saved || navigator.language || 'ru')", "(q || saved || 'en')") } }] : []),
     ],
+    // генератор уровней в тестах считает долго, особенно когда параллельно идёт сборка Android
+    test: { testTimeout: 20000 },
     // кадры ролика и картинки иконки пишутся в проект — не перезагружать из-за них страницу
     server: { watch: { ignored: ['**/video/**', '**/assets/icon/*.png', '**/store/**'] } },
   };

@@ -7,6 +7,7 @@
 import { Capacitor } from '@capacitor/core';
 import { CFG } from './config.js';
 import { ysdkReady } from './ads.js';
+import { loadPiggy, piggyReady } from './piggy.js';
 
 let store = null;
 let api = null; // { deliver(productId), onChange() }
@@ -15,7 +16,7 @@ let ypay = null; // платежи Яндекса
 const ycat = new Map(); // каталог Яндекса: id → { price, … }
 
 const DEV_PRICES = {
-  starter_pack: '199 ₽', no_ads: '149 ₽', coins_small: '79 ₽', coins_big: '299 ₽', coins_huge: '599 ₽', starter_offer: '99 ₽',
+  starter_pack: '199 ₽', no_ads: '149 ₽', coins_small: '79 ₽', coins_big: '299 ₽', coins_huge: '599 ₽', starter_offer: '99 ₽', piggy_bank: '149 ₽',
 };
 
 // id выданных транзакций — чтобы одна покупка не выдалась дважды (переживают перезапуск)
@@ -151,7 +152,9 @@ export function productItem(id, noAds = false) {
   const yp = ycat.get(id);
   const price = mode === 'dev' ? DEV_PRICES[id] : mode === 'yandex' ? yp?.price || '' : sp?.pricing?.price || '';
   const available = mode === 'dev' || (mode === 'yandex' ? !!yp : !!sp?.canPurchase || !!sp?.getOffer?.());
-  return { ...p, price, owned: isOwned, available };
+  // копилка: пока в ней мало, купить нельзя (показываем, сколько накопилось)
+  const piggy = p.piggy ? loadPiggy(localStorage) : undefined;
+  return { ...p, price, owned: isOwned, available: available && (!p.piggy || piggyReady(piggy)), piggy };
 }
 
 // Для окна магазина. offerOn — идёт акция: вместо стартового набора показываем акционный
