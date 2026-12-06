@@ -4,7 +4,7 @@
 
 | Площадка | Русский | Английский |
 |---|---|---|
-| YouTube | «Узелки» — @knots_puzzle (создан, 5 Shorts в расписании 7–11 дек) | «Knots: Rope Puzzle» — нужна проверка канала по телефону, потом создам |
+| YouTube | «Узелки» — @knots_puzzle, аккаунт akcuca (5 Shorts 7–11 дек, 21:00) | «Knots: Rope Puzzle» — @knots_rope_puzzle, аккаунт diarkuspekov (5 Shorts 7–11 дек, 23:00) |
 | Instagram | @uzelki.game | @knots.rope.puzzle |
 | TikTok | один аккаунт на оба языка: @knots.puzzle | |
 
