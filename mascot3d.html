@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Маскот студии — 3D (SDF)</title>
+    <style>
+      body { margin: 0; font: 14px system-ui, sans-serif; background: #333; color: #fff; }
+      .row { display: flex; align-items: center; gap: 24px; padding: 16px; flex-wrap: wrap; }
+      .bg { background: radial-gradient(circle at 50% 45%, #FFF0A8, #FFC83D 55%, #F28A12); padding: 24px; border-radius: 16px; }
+      .chk { background: repeating-conic-gradient(#ccc 0 25%, #eee 0 50%) 0 0 / 20px 20px; padding: 24px; border-radius: 16px; }
+      #gl { display: none; }
+      p { margin: 8px 16px; }
+    </style>
+  </head>
+  <body>
+    <!-- Инструмент разработки: маскот студии (пакет молока) — SDF-рэймарчинг во фрагментном шейдере.
+         Рендерит 1024×1024 с прозрачным фоном, обрезает поля и сохраняет PNG в assets/icon/icon-mascot.png
+         (через приёмник кадров в vite.config.js). Открыть: /mascot3d.html, дождаться «MASCOT3D: готово».
+         Затем: cwebp -q 88 -alpha_q 95 -resize 460 0 assets/icon/icon-mascot.png -o public/splash/mascot.webp
+         ?nosave — только посмотреть, не сохранять. -->
+    <canvas id="gl"></canvas>
+    <div class="row">
+      <div class="bg"><img id="big" width="520" /></div>
+      <div class="bg"><img id="small" width="230" /></div>
+      <div class="chk"><img id="chk" width="230" /></div>
+    </div>
+    <p id="status">рисую…</p>
+    <script id="fs" type="x-shader/x-fragment">#version 300 es
+precision highp float;
+uniform vec2 uRes;
+out vec4 outColor;
+
+#define AA 3
+
+// ---------- палитра (sRGB → линейное) ----------
+vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
+#define C_WHITE lin(vec3(1.000, 0.992, 0.973))  // #FFFDF8
+#define C_LBLUE lin(vec3(0.557, 0.796, 0.984))  // #8ECBFB
+#define C_BLUE  lin(vec3(0.373, 0.659, 0.941))  // #5FA8F0
+#define C_DARK  lin(vec3(0.169, 0.118, 0.102))  // #2B1E1A
+#define C_PINK  lin(vec3(1.000, 0.561, 0.639))  // #FF8FA3
+#define C_RED   lin(vec3(1.000, 0.310, 0.427))  // #FF4F6D
+
+// ---------- SDF-примитивы ----------
+float sdRoundBox(vec3 p, vec3 b, float r) {
+  vec3 q = abs(p) - b + r;
+  return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0) - r;
+}
+float sdCapsule(vec3 p, vec3 a, vec3 b, float r) {
+  vec3 pa = p - a, ba = b - a;
+  float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+  return length(pa - ba * h) - r;
+}
+// капсула с разным радиусом на концах
+float sdCone(vec3 p, vec3 a, vec3 b, float ra, float rb) {
+  vec3 pa = p - a, ba = b - a;
+  float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+  return length(pa - ba * h) - mix(ra, rb, h);
+}
+float sdEllipsoid(vec3 p, vec3 r) {
+  float k0 = length(p / r);
+  float k1 = length(p / (r * r));
+  return k0 * (k0 - 1.0) / k1;
+}
+float sdTrapezoid(vec2 p, float r1, float r2, float he) {
+  vec2 k1 = vec2(r2, he);
+  vec2 k2 = vec2(r2 - r1, 2.0 * he);
+  p.x = abs(p.x);
+  vec2 ca = vec2(p.x - min(p.x, (p.y < 0.0) ? r1 : r2), abs(p.y) - he);
+  vec2 cb = p - k1 + k2 * clamp(dot(k1 - p, k2) / dot(k2, k2), 0.0, 1.0);
+  float s = (cb.x < 0.0 && ca.y < 0.0) ? -1.0 : 1.0;
+  return s * sqrt(min(dot(ca, ca), dot(cb, cb)));
+}
+mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
+
+// плавное объединение: расстояние + материал (rgb, блеск)
+void smin(inout float d, inout vec4 m, float d2, vec4 m2, float k) {
+  float h = clamp(0.5 + 0.5 * (d - d2) / k, 0.0, 1.0);
+  d = mix(d, d2, h) - k * h * (1.0 - h);
+  m = mix(m, m2, 1.0 - smoothstep(0.0, 0.022, d2)); // цвет — по своей форме, без размытого ореола
+}
+void hmin(inout float d, inout vec4 m, float d2, vec4 m2) {
+  if (d2 < d) { d = d2; m = m2; }
+}
+
+// ---------- размеры ----------
+const vec3 BODY = vec3(0.82, 0.74, 0.66);
+const float FRONT = 0.66;
+
+// окраска пакета по координатам: молочная волна, крыша, гребень, лицо
+vec4 cartonMat(vec3 p) {
+  vec3 c = C_WHITE;
+  float gloss = 0.25;
+  // волна молока по периметру
+  float u = p.x - p.z;
+  float wave = -0.40 + 0.07 * sin(u * 4.6 + 0.9) + 0.022 * sin(u * 9.7 + 2.0);
+  c = mix(c, C_LBLUE, smoothstep(0.012, -0.012, p.y - wave));
+  // крыша голубая, гребень белый
+  c = mix(c, C_LBLUE, smoothstep(0.70, 0.73, p.y));
+  c = mix(c, C_WHITE, smoothstep(1.165, 1.19, p.y));
+  // лицо на передней грани
+  float f = smoothstep(0.30, 0.50, p.z);
+  if (f > 0.0 && p.y < 0.8) {
+    vec2 q = p.xy;
+    // румянец
+    vec2 bq = (vec2(abs(q.x) - 0.53, q.y + 0.12)) / vec2(0.16, 0.10);
+    c = mix(c, C_PINK, f * 0.85 * smoothstep(1.0, 0.45, length(bq)));
+    // рот: открытая улыбка
+    vec2 mq = q - vec2(0.0, -0.075);
+    float dm = max(length(mq * vec2(1.0, 0.82)) - 0.135, mq.y - 0.012 + 0.10 * mq.x * mq.x);
+    vec3 mc = lin(vec3(0.42, 0.11, 0.13));
+    float tongue = length((mq - vec2(0.0, -0.135)) / vec2(0.095, 0.075));
+    mc = mix(mc, lin(vec3(1.0, 0.44, 0.53)), smoothstep(1.0, 0.9, tongue));
+    float mIn = smoothstep(0.006, -0.006, dm);
+    c = mix(c, mc, f * mIn);
+    gloss = mix(gloss, 0.6, f * mIn);
+  }
+  return vec4(c, gloss);
+}
+
+float scene(vec3 p, out vec4 m) {
+  // --- корпус: скруглённый бокс, слегка надутый посередине ---
+  vec3 pb = p;
+  pb.xz /= 1.0 + 0.06 * cos(clamp(p.y, -0.9, 0.9) * 1.75);
+  float d = sdRoundBox(pb, BODY, 0.20);
+  // --- крыша-домик: трапеция, вытянутая вдоль x ---
+  {
+    vec2 w = vec2(sdTrapezoid(vec2(p.z, p.y - 0.95), 0.61, 0.035, 0.26), abs(p.x) - 0.765);
+    float dr = min(max(w.x, w.y), 0.0) + length(max(w, 0.0)) - 0.06;
+    float h = clamp(0.5 + 0.5 * (d - dr) / 0.10, 0.0, 1.0);
+    d = mix(d, dr, h) - 0.10 * h * (1.0 - h);
+    // гребень
+    float dc = sdRoundBox(p - vec3(0.0, 1.28, 0.0), vec3(0.825, 0.115, 0.062), 0.06);
+    h = clamp(0.5 + 0.5 * (d - dc) / 0.06, 0.0, 1.0);
+    d = mix(d, dc, h) - 0.06 * h * (1.0 - h);
+  }
+  m = cartonMat(p);
+
+  vec4 mLimb = vec4(mix(C_BLUE, C_LBLUE, 0.35), 0.3);
+
+  // --- рука, которая машет (справа от зрителя) ---
+  {
+    float da = sdCone(p, vec3(0.76, -0.08, 0.36), vec3(1.20, 0.36, 0.44), 0.125, 0.14);
+    float dh = sdEllipsoid(p - vec3(1.30, 0.50, 0.46), vec3(0.20, 0.22, 0.17));
+    float k = 0.08, h = clamp(0.5 + 0.5 * (da - dh) / k, 0.0, 1.0);
+    da = mix(da, dh, h) - k * h * (1.0 - h);
+    float dt = length(p - vec3(1.11, 0.62, 0.52)) - 0.082;
+    k = 0.06; h = clamp(0.5 + 0.5 * (da - dt) / k, 0.0, 1.0);
+    da = mix(da, dt, h) - k * h * (1.0 - h);
+    smin(d, m, da, mLimb, 0.09);
+  }
+  // --- опущенная рука (слева от зрителя) ---
+  {
+    float da = sdCone(p, vec3(-0.82, -0.10, 0.20), vec3(-1.09, -0.37, 0.46), 0.12, 0.135);
+    float dh = sdEllipsoid(p - vec3(-1.11, -0.47, 0.54), vec3(0.185, 0.20, 0.185));
+    float k = 0.08, h = clamp(0.5 + 0.5 * (da - dh) / k, 0.0, 1.0);
+    da = mix(da, dh, h) - k * h * (1.0 - h);
+    float dt = length(p - vec3(-0.97, -0.50, 0.67)) - 0.075;
+    k = 0.06; h = clamp(0.5 + 0.5 * (da - dt) / k, 0.0, 1.0);
+    da = mix(da, dt, h) - k * h * (1.0 - h);
+    smin(d, m, da, mLimb, 0.09);
+  }
+  // --- ножки ---
+  {
+    vec3 q = vec3(abs(p.x) - 0.38, p.y, p.z);
+    float dl = sdCapsule(q, vec3(0.0, -0.60, 0.0), vec3(0.0, -1.03, 0.0), 0.17);
+    float df = sdEllipsoid(q - vec3(0.0, -1.12, 0.09), vec3(0.21, 0.14, 0.28));
+    float k = 0.08, h = clamp(0.5 + 0.5 * (dl - df) / k, 0.0, 1.0);
+    dl = mix(dl, df, h) - k * h * (1.0 - h);
+    smin(d, m, dl, mLimb, 0.07);
+  }
+  // --- глаза: приплюснутые блестящие бусины ---
+  {
+    vec3 q = vec3(abs(p.x) - 0.33, p.y - 0.10, p.z - (FRONT + 0.022));
+    float de = sdEllipsoid(q, vec3(0.14, 0.152, 0.055));
+    vec3 ec = C_DARK;
+    // блики (нарисованы, одинаково на обоих глазах)
+    vec2 e = vec2(p.x - sign(p.x) * 0.33, p.y - 0.10);
+    float hl = smoothstep(0.056, 0.048, length(e - vec2(-0.042, 0.052)));
+    hl = max(hl, smoothstep(0.027, 0.021, length(e - vec2(0.055, -0.06))));
+    vec4 me = vec4(mix(ec, vec3(1.0), hl), mix(0.9, 0.0, hl));
+    me.a += 2.0 * hl; // метка «самосвет» для блика
+    hmin(d, m, de, me);
+  }
+  // --- трубочка с изгибом ---
+  {
+    float ds = sdCapsule(p, vec3(0.36, 0.88, 0.30), vec3(0.39, 1.60, 0.30), 0.062);
+    float d2 = sdCapsule(p, vec3(0.39, 1.60, 0.30), vec3(0.64, 1.79, 0.30), 0.062);
+    float k = 0.05, h = clamp(0.5 + 0.5 * (ds - d2) / k, 0.0, 1.0);
+    ds = mix(ds, d2, h) - k * h * (1.0 - h);
+    // светлые полоски
+    float t = p.y + 0.6 * p.x;
+    vec3 sc = mix(C_BLUE, C_WHITE, smoothstep(0.35, 0.5, abs(fract(t * 5.0) - 0.5)) * 0.0);
+    hmin(d, m, ds, vec4(sc, 0.55));
+  }
+  // --- бантик на гребне ---
+  {
+    vec3 q = p - vec3(-0.47, 1.42, 0.10);
+    q.xy = rot(-0.22) * q.xy;
+    float dk = length(q * vec3(1.0, 0.9, 1.0)) - 0.068;
+    vec3 l = vec3(abs(q.x), q.y, q.z);
+    l.xy = rot(0.25) * (l.xy - vec2(0.165, 0.0));
+    // петля: уже к узлу, шире к краю
+    float dl = sdEllipsoid(l, vec3(0.155, 0.075 + 0.26 * max(l.x + 0.12, 0.0), 0.075));
+    // хвостики
+    vec3 tq = vec3(abs(q.x), q.y, q.z);
+    float dtl = sdCone(tq, vec3(0.03, -0.03, 0.02), vec3(0.13, -0.21, 0.04), 0.035, 0.05);
+    float k = 0.03, h = clamp(0.5 + 0.5 * (dl - dk) / k, 0.0, 1.0);
+    float dbw = mix(dl, dk, h) - k * h * (1.0 - h);
+    h = clamp(0.5 + 0.5 * (dbw - dtl) / k, 0.0, 1.0);
+    dbw = mix(dbw, dtl, h) - k * h * (1.0 - h);
+    hmin(d, m, dbw * 0.8, vec4(C_RED, 0.5));
+  }
+  return d;
+}
+
+float map(vec3 p) { vec4 m; return scene(p, m); }
+
+vec3 calcNormal(vec3 p) {
+  const vec2 e = vec2(1.0, -1.0) * 0.0012;
+  return normalize(e.xyy * map(p + e.xyy) + e.yyx * map(p + e.yyx) + e.yxy * map(p + e.yxy) + e.xxx * map(p + e.xxx));
+}
+float softShadow(vec3 ro, vec3 rd) {
+  float res = 1.0, t = 0.03;
+  for (int i = 0; i < 40; i++) {
+    float h = map(ro + rd * t);
+    res = min(res, 7.0 * h / t);
+    t += clamp(h, 0.02, 0.2);
+    if (res < 0.005 || t > 4.0) break;
+  }
+  res = clamp(res, 0.0, 1.0);
+  return res * res * (3.0 - 2.0 * res);
+}
+float calcAO(vec3 p, vec3 n) {
+  float occ = 0.0, sca = 1.0;
+  for (int i = 0; i < 6; i++) {
+    float h = 0.015 + 0.07 * float(i);
+    occ += (h - map(p + n * h)) * sca;
+    sca *= 0.8;
+  }
+  return clamp(1.0 - 1.6 * occ, 0.0, 1.0);
+}
+
+vec4 render(vec2 uv) {
+  // камера: 3/4 спереди, чуть сверху, длинный фокус (игрушечный вид)
+  float yaw = -0.56, pitch = 0.17, dist = 11.0;
+  vec3 ta = vec3(0.02, 0.30, 0.0);
+  vec3 ro = ta + dist * vec3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch));
+  vec3 ww = normalize(ta - ro), uu = normalize(cross(ww, vec3(0.0, 1.0, 0.0))), vv = cross(uu, ww);
+  vec3 rd = normalize(uv.x * uu + uv.y * vv + 5.9 * ww);
+
+  float t = dist - 3.2;
+  bool hit = false;
+  for (int i = 0; i < 110; i++) {
+    float h = map(ro + rd * t);
+    if (h < 0.0006 * t * 0.1 + 0.0004) { hit = true; break; }
+    t += h * 0.85;
+    if (t > dist + 3.2) break;
+  }
+  if (!hit) return vec4(0.0);
+
+  vec3 p = ro + rd * t;
+  vec4 m; scene(p, m);
+  vec3 n = calcNormal(p);
+  float selfLit = clamp(m.a - 1.0, 0.0, 1.0);
+  float gloss = clamp(m.a, 0.0, 1.0);
+  vec3 alb = m.rgb;
+
+  vec3 L = normalize(vec3(-0.20, 0.80, 0.62));
+  float ndl = dot(n, L);
+  float sh = softShadow(p + n * 0.012, L);
+  float ao = calcAO(p, n);
+  float wrap = clamp((ndl + 0.35) / 1.35, 0.0, 1.0);
+  float key = wrap * mix(0.30, 1.0, sh);
+
+  vec3 keyCol = vec3(1.0, 0.97, 0.92) * 0.78;
+  vec3 sky = vec3(0.80, 0.88, 1.0), ground = vec3(1.0, 0.86, 0.62);
+  vec3 amb = mix(ground, sky, 0.5 + 0.5 * n.y) * 0.46;
+  // заполняющий свет с противоположной стороны
+  float fill = clamp(dot(n, normalize(vec3(0.7, 0.1, 0.5))), 0.0, 1.0);
+
+  vec3 col = alb * (keyCol * key + amb * ao + vec3(0.95, 0.9, 1.0) * 0.10 * fill * ao);
+  // «подповерхностное» тепло в тени: мягкий материал слегка светится цветом
+  col += alb * alb * vec3(1.0, 0.75, 0.6) * 0.10 * (1.0 - key) * ao;
+
+  vec3 hv = normalize(L - rd);
+  float ndh = max(dot(n, hv), 0.0);
+  float fres = pow(1.0 - max(dot(n, -rd), 0.0), 4.0);
+  // мягкий «виниловый» блик + острый у глянцевых деталей
+  col += vec3(1.0) * pow(ndh, 24.0) * 0.10 * sh * (0.4 + gloss);
+  col += vec3(1.0) * pow(ndh, 180.0) * 0.9 * sh * smoothstep(0.4, 0.9, gloss);
+  // контровой свет по краю
+  col += mix(alb, vec3(1.0), 0.5) * sky * fres * 0.30 * ao;
+
+  col = mix(col, vec3(1.0), selfLit);
+  col = min(col, vec3(1.0));
+  return vec4(pow(col, vec3(1.0 / 2.2)), 1.0);
+}
+
+void main() {
+  vec4 acc = vec4(0.0);
+  for (int j = 0; j < AA; j++)
+    for (int i = 0; i < AA; i++) {
+      vec2 o = (vec2(float(i), float(j)) + 0.5) / float(AA) - 0.5;
+      vec2 uv = (2.0 * (gl_FragCoord.xy + o) - uRes) / uRes.y;
+      vec4 c = render(uv);
+      acc += vec4(c.rgb * c.a, c.a);
+    }
+  float a = acc.a / float(AA * AA);
+  outColor = vec4(a > 0.0 ? acc.rgb / acc.a : vec3(0.0), a); // прямая (не предумноженная) альфа
+}
+    </script>
+    <script type="module">
+      const SIZE = 1024, TILE = 128, PAD = 8;
+      const status = document.getElementById('status');
+      const canvas = document.getElementById('gl');
+      canvas.width = canvas.height = SIZE;
+      const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: false, preserveDrawingBuffer: true, antialias: false });
+
+      function compile(type, src) {
+        const s = gl.createShader(type);
+        gl.shaderSource(s, src);
+        gl.compileShader(s);
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+        return s;
+      }
+      try {
+        const prog = gl.createProgram();
+        gl.attachShader(prog, compile(gl.VERTEX_SHADER, '#version 300 es\nin vec2 a;void main(){gl_Position=vec4(a,0.,1.);}'));
+        gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, document.getElementById('fs').textContent));
+        gl.linkProgram(prog);
+        if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+        gl.useProgram(prog);
+        gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+        const loc = gl.getAttribLocation(prog, 'a');
+        gl.enableVertexAttribArray(loc);
+        gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+        gl.uniform2f(gl.getUniformLocation(prog, 'uRes'), SIZE, SIZE);
+        gl.viewport(0, 0, SIZE, SIZE);
+        gl.disable(gl.BLEND);
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        // по плиткам, чтобы тяжёлый шейдер не подвешивал видеокарту
+        gl.enable(gl.SCISSOR_TEST);
+        for (let y = 0; y < SIZE; y += TILE)
+          for (let x = 0; x < SIZE; x += TILE) {
+            gl.scissor(x, y, TILE, TILE);
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+            gl.finish();
+          }
+
+        // читаем пиксели, обрезаем прозрачные поля
+        const px = new Uint8Array(SIZE * SIZE * 4);
+        gl.readPixels(0, 0, SIZE, SIZE, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        let x0 = SIZE, y0 = SIZE, x1 = -1, y1 = -1;
+        for (let y = 0; y < SIZE; y++)
+          for (let x = 0; x < SIZE; x++)
+            if (px[(y * SIZE + x) * 4 + 3] > 2) {
+              if (x < x0) x0 = x;
+              if (x > x1) x1 = x;
+              if (y < y0) y0 = y;
+              if (y > y1) y1 = y;
+            }
+        x0 = Math.max(0, x0 - PAD); y0 = Math.max(0, y0 - PAD);
+        x1 = Math.min(SIZE - 1, x1 + PAD); y1 = Math.min(SIZE - 1, y1 + PAD);
+        const w = x1 - x0 + 1, h = y1 - y0 + 1;
+        const out = document.createElement('canvas');
+        out.width = w; out.height = h;
+        const ctx = out.getContext('2d');
+        const img = ctx.createImageData(w, h);
+        for (let y = 0; y < h; y++) {
+          // WebGL: строки снизу вверх
+          const srow = ((SIZE - 1 - (y0 + y)) * SIZE + x0) * 4;
+          img.data.set(px.subarray(srow, srow + w * 4), y * w * 4);
+        }
+        ctx.putImageData(img, 0, 0);
+        const blob = await new Promise((r) => out.toBlob(r, 'image/png'));
+        const url = URL.createObjectURL(blob);
+        for (const id of ['big', 'small', 'chk']) document.getElementById(id).src = url;
+        if (!location.search.includes('nosave')) await fetch('/__frames/icon-mascot', { method: 'POST', body: blob });
+        status.textContent = `MASCOT3D: готово — ${w}×${h}, ${(blob.size / 1024) | 0} КБ`;
+        document.title = 'MASCOT3D: готово';
+      } catch (e) {
+        status.textContent = 'ошибка: ' + e.message;
+        document.title = 'MASCOT3D: ошибка';
+        console.error(e);
+      }
+    </script>
+  </body>
+</html>

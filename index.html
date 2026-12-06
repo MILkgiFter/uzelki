@@ -25,9 +25,9 @@
       .word { font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif; font-weight: 900; paint-order: stroke; stroke: #2B1E1A; stroke-linejoin: round; }
 
       /* студия */
-      .mascot { animation: pop 0.7s cubic-bezier(0.3, 1.6, 0.5, 1) both, bob 2.4s ease-in-out 0.7s infinite; }
-      #m-wave { transform-box: view-box; transform-origin: 318px 300px; animation: wave 1.1s ease-in-out 0.5s infinite; }
-      #m-eyes { transform-box: view-box; transform-origin: 220px 258px; animation: blink 3s ease-in-out 1s infinite; }
+      .mascot-box { position: relative; width: min(210px, 50vw, 30vh); margin-bottom: 14px; animation: pop 0.7s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+      .mascot { position: relative; display: block; width: 100%; height: auto; transform-origin: 50% 100%; animation: bob 2.4s ease-in-out 0.7s infinite; }
+      .mascot-shadow { position: absolute; left: 14%; right: 14%; bottom: -10px; height: 22px; border-radius: 50%; background: radial-gradient(closest-side, rgba(120, 50, 0, 0.32), transparent); animation: shadow 2.4s ease-in-out 0.7s infinite; }
       .studio-name { animation: rise 0.5s ease-out 0.25s both; }
       .studio-sub { animation: rise 0.5s ease-out 0.4s both; }
 
@@ -43,12 +43,11 @@
       .bar { width: min(250px, 66vw); height: 24px; border: 3.5px solid #2B1E1A; border-radius: 14px; background: #FFF6E4; box-shadow: 0 4px 0 #2B1E1A; overflow: hidden; box-sizing: border-box; }
       .fill { height: 100%; width: 0; border-radius: 10px; background: repeating-linear-gradient(-45deg, #4FD98F 0 9px, #22C98A 9px 18px); background-size: 25.5px 100%; box-shadow: inset 0 4px 0 rgba(255, 255, 255, 0.45), inset 0 -3px 0 rgba(0, 0, 0, 0.12); animation: stripes 0.8s linear infinite; border-right: 3px solid #2B1E1A; box-sizing: border-box; }
       .loading { margin-top: 12px; font: 800 14px ui-rounded, "SF Pro Rounded", system-ui, sans-serif; color: #7A3A08; }
-      @media (min-width: 700px) and (min-height: 600px) { .sub { font-size: 20px; padding: 8px 22px; } .bar { width: 300px; height: 26px; } .loading { font-size: 16px; } #scene-studio svg:first-child { width: 280px; height: 308px; } #scene-studio svg:last-child { width: 370px; height: 118px; } }
+      @media (min-width: 700px) and (min-height: 600px) { .sub { font-size: 20px; padding: 8px 22px; } .bar { width: 300px; height: 26px; } .loading { font-size: 16px; } .mascot-box { width: 250px; } #scene-studio svg { width: 370px; height: 118px; } }
 
       @keyframes pop { 0% { transform: scale(0.4); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
-      @keyframes wave { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-18deg); } }
-      @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
-      @keyframes blink { 0%, 92%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.1); } }
+      @keyframes bob { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-8px) rotate(2deg); } }
+      @keyframes shadow { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(0.85); opacity: 0.7; } }
       @keyframes rise { 0% { transform: translateY(18px); opacity: 0; } 100% { transform: none; opacity: 1; } }
       @keyframes drop { 0% { transform: translateY(-40px); opacity: 0; } 100% { transform: none; opacity: 1; } }
       @keyframes float { 0%, 100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-8px) rotate(3deg); } }
@@ -63,51 +62,12 @@
     <canvas id="game"></canvas>
 
     <div id="splash">
-      <!-- 1. Логотип студии: маскот-пакет молока (мягкий объём градиентами) -->
+      <!-- 1. Логотип студии: маскот — 3D-пакет молока (рендер mascot3d.html → public/splash/mascot.webp) -->
       <div class="scene" id="scene-studio">
-        <svg class="mascot" width="230" height="253" viewBox="0 0 400 440" aria-hidden="true">
-        <!-- маскот: пакет молока; машет рукой #m-wave (плечо 318 300), моргает #m-eyes (центр 220 258) -->
-        <defs>
-        <linearGradient id="mgw" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".6" stop-color="#F6FAFF"/><stop offset="1" stop-color="#DCE8F8"/></linearGradient>
-        <linearGradient id="mgb" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8ECBFB"/><stop offset="1" stop-color="#4E9AE6"/></linearGradient>
-        <linearGradient id="mgs" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#C6D8F0"/><stop offset="1" stop-color="#AFC6E6"/></linearGradient>
-        <linearGradient id="mgl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2F73C4"/><stop offset=".5" stop-color="#5BA6EC"/><stop offset="1" stop-color="#6FB6F4"/></linearGradient>
-        <linearGradient id="mgr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF6F62"/><stop offset="1" stop-color="#D42B38"/></linearGradient>
-        <filter id="min" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur in="SourceAlpha" stdDeviation="6"/><feOffset dx="6" dy="-7"/><feComposite in="SourceAlpha" operator="out"/><feColorMatrix values="0 0 0 0 .13 0 0 0 0 .33 0 0 0 0 .62 0 0 0 .55 0" result="s"/><feMerge><feMergeNode in="SourceGraphic"/><feMergeNode in="s"/></feMerge></filter>
-        <filter id="mbl" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="5"/></filter>
-        <filter id="mb2" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2.5"/></filter>
-        <clipPath id="mcf"><path id="mpf" d="M138 172H302Q318 172 319 188Q324 262 319 336Q318 368 286 368H154Q122 368 121 336Q116 262 121 188Q122 172 138 172Z"/></clipPath>
-        <clipPath id="mcs"><path id="mps" d="M126 174L100 187Q89 193 89 205V322Q89 344 106 352Q124 360 150 366V174Z"/></clipPath>
-        </defs>
-        <ellipse cx="208" cy="402" rx="112" ry="11" fill="#8A3F00" opacity=".3" filter="url(#mbl)"/>
-        <g filter="url(#min)" fill="url(#mgl)"><rect x="154" y="340" width="48" height="62" rx="21"/><rect x="238" y="340" width="48" height="62" rx="21"/></g>
-        <g id="m-wave"><g filter="url(#min)"><path d="M310 302Q346 300 360 256" fill="none" stroke="#5FA9EE" stroke-width="32" stroke-linecap="round"/><circle cx="363" cy="240" r="24" fill="#6BB3F2"/><circle cx="341" cy="229" r="11" fill="#6BB3F2"/></g><ellipse cx="371" cy="230" rx="8" ry="5" transform="rotate(35 371 230)" fill="#fff" opacity=".45" filter="url(#mb2)"/></g>
-        <g filter="url(#min)">
-        <use href="#mps" fill="url(#mgs)"/>
-        <path clip-path="url(#mcs)" d="M89 298Q108 286 126 302V370H89Z" fill="#3F86D6"/>
-        <path d="M126 177L100 190Q90 194 95 184L121 131Q128 120 140 124Z" fill="#4189DA"/>
-        </g>
-        <path d="M122 178L140 126Q143 118 152 118H294Q302 118 304 126L318 178Z" fill="url(#mgb)"/>
-        <path d="M134 128L302 128L306 140L130 140Z" fill="#2A66B4" opacity=".35" filter="url(#mbl)"/>
-        <ellipse cx="200" cy="158" rx="46" ry="7" fill="#fff" opacity=".3" filter="url(#mbl)"/>
-        <path d="M138 92L119 100Q114 102 114 108V126Q114 132 119 130L138 124Z" fill="#BCCFEA"/>
-        <rect x="134" y="90" width="176" height="36" rx="10" fill="url(#mgw)" filter="url(#min)"/>
-        <ellipse cx="270" cy="150" rx="15" ry="6" fill="#2A66B4"/>
-        <path d="M270 150L291 58" stroke="#B9DDFB" stroke-width="18" stroke-linecap="round"/>
-        <path d="M266 148L286 60" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".8"/>
-        <path d="M255 151A15 6 0 0 0 285 151V164H255Z" fill="#74B9F5"/>
-        <g filter="url(#min)"><use href="#mpf" fill="url(#mgw)"/>
-        <path clip-path="url(#mcf)" d="M116 320C150 300 176 336 216 324C252 313 282 300 324 318V368H116Z" fill="url(#mgb)"/></g>
-        <g clip-path="url(#mcf)"><path d="M116 320C150 300 176 336 216 324C252 313 282 300 324 318" fill="none" stroke="#fff" stroke-width="4" opacity=".55"/><ellipse cx="282" cy="340" rx="24" ry="7" fill="#fff" opacity=".4" filter="url(#mbl)"/></g>
-        <ellipse cx="153" cy="291" rx="18" ry="12" fill="#FF8FA3" opacity=".7"/><ellipse cx="287" cy="291" rx="18" ry="12" fill="#FF8FA3" opacity=".7"/>
-        <g id="m-eyes"><circle cx="180" cy="258" r="19" fill="#2B1E1A"/><circle cx="260" cy="258" r="19" fill="#2B1E1A"/>
-        <g fill="#fff"><circle cx="187" cy="251" r="7"/><circle cx="267" cy="251" r="7"/><circle cx="174" cy="266" r="3.2" opacity=".7"/><circle cx="254" cy="266" r="3.2" opacity=".7"/></g></g>
-        <path d="M203 281Q220 276 237 281Q238 307 220 307Q202 307 203 281Z" fill="#8E2A3C"/>
-        <path d="M209 300Q220 291 231 300Q227 307 220 307Q213 307 209 300Z" fill="#FF7E8F"/>
-        <g filter="url(#min)"><path d="M124 282Q101 294 91 322" fill="none" stroke="#5FA9EE" stroke-width="32" stroke-linecap="round"/><circle cx="89" cy="330" r="23" fill="#6BB3F2"/><circle cx="109" cy="326" r="10" fill="#6BB3F2"/></g>
-        <ellipse cx="96" cy="320" rx="8" ry="5" transform="rotate(30 96 320)" fill="#fff" opacity=".4" filter="url(#mb2)"/>
-        <g transform="translate(160 174) rotate(-14) scale(1.15)"><path d="M-4 3L-14 22Q-8 20 -5 24L3 6ZM4 3L14 22Q8 20 5 24L-3 6Z" fill="#C4283A"/><path d="M0 0C-9 -17 -31 -19 -31 -2C-31 15 -9 14 0 0ZM0 0C9 -17 31 -19 31 -2C31 15 9 14 0 0Z" fill="url(#mgr)"/><path d="M-6 0Q-16 -3 -24 2M6 0Q16 -3 24 2" stroke="#B3202F" stroke-width="2" stroke-linecap="round" fill="none" opacity=".6"/><rect x="-7" y="-8" width="14" height="16" rx="6" fill="#EA4350"/><path d="M-25 -7Q-20 -12 -13 -11M13 -11Q20 -12 25 -7" stroke="#fff" stroke-width="2.5" stroke-linecap="round" fill="none" opacity=".6"/></g>
-        </svg>
+        <div class="mascot-box">
+          <div class="mascot-shadow"></div>
+          <img class="mascot" src="splash/mascot.webp" width="460" height="576" alt="" />
+        </div>
         <svg width="300" height="96" viewBox="0 0 300 96" aria-label="MILkgiFter Games">
           <g class="studio-name">
             <text class="word" x="150" y="46" text-anchor="middle" font-size="44" fill="#2B1E1A" stroke-width="11" transform="translate(0 5)">MILkgiFter</text>
