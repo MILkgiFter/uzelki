@@ -2,7 +2,7 @@
 //  • Android-приложение — Google Play Billing (cordova-plugin-purchase, глобальный window.CdvPurchase);
 //  • режим разработки — тестовые покупки (выдаются сразу), чтобы проверять магазин в браузере;
 //  • Яндекс Игры — ysdk.getPayments (товары с теми же id заводятся в консоли Яндекса, цены — из их каталога);
-//  • иначе платного раздела нет.
+//  • RuStore и остальные места — платного раздела нет.
 // Своего сервера нет: покупку подтверждает стор, выдача — на устройстве, повторная выдача защищена.
 import { Capacitor } from '@capacitor/core';
 import { CFG } from './config.js';
@@ -74,7 +74,9 @@ export const shopMode = () => mode;
 export async function initShop(a, { dev = false } = {}) {
   api = a;
   const C = window.CdvPurchase;
-  if (Capacitor.isNativePlatform() && C) {
+  // RuStore: покупок нет (монетизация там только для ИП и юрлиц) — магазин продаёт только за монеты
+  const rustore = typeof __PORTAL__ === 'string' && __PORTAL__ === 'rustore';
+  if (Capacitor.isNativePlatform() && C && !rustore) {
     try {
       store = C.store;
       store.register(

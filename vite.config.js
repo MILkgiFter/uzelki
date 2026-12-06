@@ -62,9 +62,11 @@ const FIREBASE_WEB = { 'firebase/analytics': path.resolve('src/firebase-stub.js'
 
 export default defineConfig(({ mode }) => {
   const crazy = mode === 'crazy';
+  // rustore — Android-сборка для RuStore: без покупок (RuStore платит только ИП/юрлицам), реклама Яндекса (src/shop.js, src/ads.js)
+  const rustore = mode === 'rustore';
   return {
     base: './', // относительные пути — сборка работает и на GitHub Pages (/uzelki/), и в Capacitor
-    define: { __PORTAL__: JSON.stringify(crazy ? 'crazy' : '') },
+    define: { __PORTAL__: JSON.stringify(crazy ? 'crazy' : rustore ? 'rustore' : '') },
     resolve: { alias: { ...FIREBASE_WEB, ...(crazy ? Object.fromEntries(NATIVE.map((m) => [m, stub])) : {}) } },
     build: { outDir: crazy ? 'dist-crazy' : 'dist' },
     plugins: [
