@@ -69,6 +69,28 @@ describe('переводы', () => {
     expect(t('map.streak', { n: 2 })).toBe('Streak: 2 days in a row');
     setLang('ru');
   });
+
+  it('у остальных языков все ключи английского, кроме роликов, и те же подстановки', async () => {
+    const { i18nKeys, setLang, t } = await import('../src/i18n.js');
+    const keys = i18nKeys();
+    const need = keys.en.filter((k) => !/^(reel|demo)\./.test(k) && k !== 'ad.dev');
+    for (const l of ['es', 'pt', 'de', 'fr', 'tr', 'id']) {
+      expect([l, need.filter((k) => !keys[l].includes(k))]).toEqual([l, []]);
+      expect([l, keys[l].filter((k) => !keys.en.includes(k))]).toEqual([l, []]);
+      setLang(l);
+      // подстановки {n}/{t}/{p} не потерялись
+      const marks = (k) => (t(k, { n: 77777, t: '§t', p: '§p' }).match(/77777|§t|§p/g) || []).sort().join();
+      for (const k of need) {
+        setLang('en');
+        const en = marks(k);
+        setLang(l);
+        expect([l, k, marks(k)]).toEqual([l, k, en]);
+      }
+    }
+    setLang('fr');
+    expect(t('toast.lock', { n: 1 })).toBe('Cadenas : démêle encore 1 corde');
+    setLang('ru');
+  });
 });
 
 describe('выбор языка', () => {
@@ -77,7 +99,10 @@ describe('выбор языка', () => {
     const st = { m: { 'uzelki.lang': 'en' }, getItem(k) { return this.m[k] ?? null; } };
     expect(detectLang({ language: 'ru-RU' }, '', st)).toBe('en');
     expect(detectLang({ language: 'ru-RU' }, '?lang=ru', st)).toBe('ru');
-    expect(detectLang({ language: 'de-DE' }, '', { getItem: () => null })).toBe('en');
+    expect(detectLang({ language: 'de-DE' }, '', { getItem: () => null })).toBe('de');
+    expect(detectLang({ language: 'pt-BR' }, '', { getItem: () => null })).toBe('pt');
+    expect(detectLang({ language: 'in-ID' }, '', { getItem: () => null })).toBe('id');
+    expect(detectLang({ language: 'ja-JP' }, '', { getItem: () => null })).toBe('en');
     expect(detectLang({ language: 'uk-UA' }, '', { getItem: () => null })).toBe('ru');
   });
 });

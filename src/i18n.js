@@ -1,5 +1,13 @@
-// Тексты игры на русском и английском. Язык — из системы (ru/uk/be/kk → русский, иначе английский),
-// в разработке можно задать ?lang=en. t('ключ', { n }) подставляет {n}; tn('ключ', n) — с формой слова по числу.
+// Тексты игры: русский и английский здесь, ещё 6 языков — src/locales/ (es, pt, de, fr, tr, id).
+// Язык — из системы (ru/uk/be/kk → русский, es/pt/de/fr/tr/id → свой, иначе английский), в разработке ?lang=xx.
+// Нет строки в языке — берётся английская (так у роликов reel.*/demo.*). t('ключ', { n }) подставляет {n}; tn('ключ', n) — с формой слова по числу.
+
+import ES from './locales/es.js';
+import PT from './locales/pt.js';
+import DE from './locales/de.js';
+import FR from './locales/fr.js';
+import TR from './locales/tr.js';
+import ID from './locales/id.js';
 
 const RU = {
   'toast.3dFail': '3D пока недоступно — библиотека не загружена',
@@ -263,7 +271,16 @@ const EN = {
   'offer.later': 'Not now',
 };
 
-const DICT = { ru: RU, en: EN };
+const DICT = { ru: RU, en: EN, es: ES, pt: PT, de: DE, fr: FR, tr: TR, id: ID };
+
+// код языка системы/площадки → наш язык
+export function langFromCode(code) {
+  const l = String(code || '').toLowerCase();
+  if (/^(ru|uk|be|kk|uz)/.test(l)) return 'ru';
+  const two = l.slice(0, 2);
+  if (two === 'in') return 'id'; // старый код индонезийского
+  return DICT[two] ? two : 'en';
+}
 
 const LANG_KEY = 'uzelki.lang';
 const storage = () => (typeof localStorage !== 'undefined' ? localStorage : null);
@@ -280,11 +297,9 @@ export function detectLang(nav = typeof navigator !== 'undefined' ? navigator : 
   }
   // CrazyGames: язык из настроек площадки (SDK уже загружен — src/boot.js), иначе английский
   if (typeof __PORTAL__ === 'string' && __PORTAL__ === 'crazy') {
-    const loc = String(globalThis.CrazyGames?.SDK?.user?.systemInfo?.locale || 'en').toLowerCase();
-    return /^(ru|uk|be|kk)/.test(loc) ? 'ru' : 'en';
+    return langFromCode(globalThis.CrazyGames?.SDK?.user?.systemInfo?.locale || 'en');
   }
-  const l = ((nav && (nav.language || (nav.languages && nav.languages[0]))) || 'ru').toLowerCase();
-  return /^(ru|uk|be|kk)/.test(l) ? 'ru' : 'en';
+  return langFromCode((nav && (nav.language || (nav.languages && nav.languages[0]))) || 'ru');
 }
 
 let lang = detectLang();
@@ -312,12 +327,13 @@ export function applyPlatformLang(code, search = typeof location !== 'undefined'
   } catch {
     // нет доступа к хранилищу — язык площадки всё равно применим
   }
-  setLang(/^(ru|uk|be|kk|uz)/.test(code) ? 'ru' : 'en');
+  setLang(langFromCode(code));
 }
 
-// Форма слова по числу: ru — [1, 2–4, 5+], en — [1, остальное]
+// Форма слова по числу: ru — [1, 2–4, 5+], fr — [0–1, остальное], остальные — [1, остальное]
 export function plural(forms, n, l = lang) {
   if (!Array.isArray(forms)) return forms;
+  if (l === 'fr') return n <= 1 ? forms[0] : forms[1];
   if (l === 'ru') {
     const m10 = n % 10;
     const m100 = n % 100;
@@ -329,7 +345,7 @@ export function plural(forms, n, l = lang) {
 }
 
 export function t(key, vars = {}) {
-  let s = DICT[lang][key] ?? RU[key] ?? key;
+  let s = DICT[lang][key] ?? EN[key] ?? RU[key] ?? key;
   if (Array.isArray(s)) s = plural(s, vars.n ?? 0);
   return s.replace(/\{(\w+)\}/g, (m, k) => {
     if (k in vars) return String(vars[k]);
@@ -340,4 +356,4 @@ export function t(key, vars = {}) {
 }
 
 // Все ключи обоих языков (для теста: ничего не забыли перевести)
-export const i18nKeys = () => ({ ru: Object.keys(RU), en: Object.keys(EN) });
+export const i18nKeys = () => Object.fromEntries(Object.entries(DICT).map(([k, d]) => [k, Object.keys(d)]));

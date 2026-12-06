@@ -105,10 +105,17 @@
         try { saved = localStorage.getItem('uzelki.lang'); } catch (e) {}
         var l = (q || saved || navigator.language || 'ru').toLowerCase();
         if (!/^(ru|uk|be|kk)/.test(l)) {
-          document.documentElement.lang = 'en';
+          // [загрузка, подзаголовок] — как splash.loading в src/locales
+          var T = {
+            en: ['Loading…', 'Untangle Rope Puzzle'], es: ['Cargando…', 'Desenreda las cuerdas'], pt: ['Carregando…', 'Desembarace as cordas'],
+            de: ['Wird geladen…', 'Entwirre die Seile'], fr: ['Chargement…', 'Démêle les cordes'], tr: ['Yükleniyor…', 'İpleri çöz'], id: ['Memuat…', 'Urai talinya'],
+          };
+          var two = l.slice(0, 2) === 'in' ? 'id' : l.slice(0, 2);
+          var s = T[two] || T.en;
+          document.documentElement.lang = T[two] ? two : 'en';
           document.title = 'Knots';
-          document.getElementById('splash-loading').textContent = 'Loading…';
-          document.getElementById('splash-sub').textContent = 'Untangle Rope Puzzle';
+          document.getElementById('splash-loading').textContent = s[0];
+          document.getElementById('splash-sub').textContent = s[1];
           // название на заставке — Knots теми же разноцветными буквами (и тень под ним)
           var svg = document.querySelector('#scene-game svg.title');
           var t = svg && svg.querySelector('text.title-text');
