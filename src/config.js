@@ -219,6 +219,9 @@ export const CFG = {
     tutorialUntil: 2, // на этих уровнях показываем руку-подсказку
   },
 
+  // Аналитика (src/analytics.js): Firebase, только в приложении и только с согласия
+  analytics: { queue: 60 }, // столько событий копим до решения о согласии
+
   // Веб-портал CrazyGames (src/portal.js)
   portal: { crazySdk: 'https://sdk.crazygames.com/crazygames-sdk-v3.js' },
 

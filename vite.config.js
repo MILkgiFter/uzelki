@@ -50,15 +50,17 @@ function frameSink() {
 // Сборка для CrazyGames: `npm run build:crazy` → dist-crazy/ (__PORTAL__ = 'crazy').
 // Вход — src/boot.js (сначала их SDK и хранилище прогресса, потом игра); AdMob заменён пустышкой —
 // порталы разрешают только свою рекламу. Обычная сборка и Яндекс — как раньше (__PORTAL__ = '').
-const NATIVE = ['@capacitor-community/admob'];
+const NATIVE = ['@capacitor-community/admob', '@capacitor-firebase/analytics'];
 const stub = path.resolve('src/native-stub.js');
+// JS-SDK Firebase не нужен ни в одной сборке (аналитика только нативная) — src/firebase-stub.js
+const FIREBASE_WEB = { 'firebase/analytics': path.resolve('src/firebase-stub.js'), 'firebase/app': path.resolve('src/firebase-stub.js') };
 
 export default defineConfig(({ mode }) => {
   const crazy = mode === 'crazy';
   return {
     base: './', // относительные пути — сборка работает и на GitHub Pages (/uzelki/), и в Capacitor
     define: { __PORTAL__: JSON.stringify(crazy ? 'crazy' : '') },
-    resolve: { alias: crazy ? Object.fromEntries(NATIVE.map((m) => [m, stub])) : {} },
+    resolve: { alias: { ...FIREBASE_WEB, ...(crazy ? Object.fromEntries(NATIVE.map((m) => [m, stub])) : {}) } },
     build: { outDir: crazy ? 'dist-crazy' : 'dist' },
     plugins: [
       frameSink(),

@@ -14,11 +14,12 @@ import {
   coinAdsLeft, bumpAdStat, dayIndex, grantsFor, applyGrant,
   addPlaySec, loadPlaySec, offerShownAt, markOfferShown, shouldShowOffer, offerLeftSec,
 } from './economy.js';
-import { initAds, adsAvailable, adProvider, showRewarded, betweenLevels, markGameReady, platformLang } from './ads.js';
+import { initAds, adsAvailable, adProvider, showRewarded, betweenLevels, markGameReady, platformLang, privacyNeeded, showPrivacyOptions } from './ads.js';
 import { initShop, shopAvailable, shopItems, productItem, starterOwned, buy, restore } from './shop.js';
 import { runSplash } from './splash.js';
 import { tasksEvent, tasksStatus, claimTask } from './tasks.js';
 import { portalGameplay, portalHappy } from './portal.js';
+import { initAnalytics, track } from './analytics.js';
 import { starsFor, saveStars, loadStars, bumpMaxLevel, loadMaxLevel, dailyState, completeDaily, dailyReward, dailyLevel } from './progress.js';
 import { mapLayout } from './render.js';
 
@@ -121,6 +122,7 @@ function mapTap(x, y) {
   for (const r of ml.taskRows) {
     if (!r.item.done || r.item.got || !inRect(x, y, r.btn)) continue;
     const { state, coins } = claimTask(loadTasks(), todayIndex(), r.item.id);
+    track('task_claim', { task: r.item.kind });
     localStorage.setItem(CFG.tasks.key, JSON.stringify(state));
     addCoins(coins);
     feedback(settings, 'coin');
@@ -175,6 +177,7 @@ function closeIntro() {
 // opts.daily = { day, seed } — испытание дня (своя раскладка, своя награда, после — карта)
 function loadLevel(n, opts = {}) {
   portalGameplay(true);
+  track('level_start', { level_name: opts.daily ? 'daily' : String(n), level: opts.daily ? 0 : n });
   const level = generateUntangle(n, opts.daily ? opts.daily.seed : 0);
   S = {
     level,
@@ -450,7 +453,7 @@ function resize() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (useGL) resizeGL(glCanvas, W, H, dpr);
   if (three) three.resize3D(threeCanvas, W, H, dpr);
-  if (S) L = computeLayout(W, H, S.level);
+  if (S) L = computeLayout(W, H, S.level, { privacy: privacyNeeded() });
 }
 
 // ---------- Бустеры ----------
@@ -578,6 +581,7 @@ function offerItems() {
 
 function openOffer() {
   offerWin = { openedAt: clock(), ...offerItems() };
+  track('offer_show', { level: S.level.n });
   feedback(settings, 'coin');
 }
 
@@ -627,6 +631,7 @@ function refreshShop() {
 
 // Выдача покупки (магазин вызывает один раз на транзакцию)
 function deliver(productId) {
+  track('iap_delivered', { item_id: productId });
   const g = grantsFor(productId);
   applyGrant(player, g);
   saveCoins(localStorage, player.coins);
@@ -766,6 +771,11 @@ function onTap(x, y) {
   }
   if (S.settingsOpen) {
     const row = L.settingsPanel.rows.find((r) => inRect(x, y, r));
+    if (row && row.key === 'privacy') {
+      feedback(settings, 'click');
+      showPrivacyOptions();
+      return;
+    }
     if (row && row.key === 'lang') {
       // следующий язык по кругу; выбор запоминается
       setLang(LANGS[(LANGS.indexOf(getLang()) + 1) % LANGS.length], true);
@@ -913,6 +923,7 @@ function update(dt, now) {
     taskEvent({ type: 'win', stars: S.winStars, daily: S.mode === 'daily', usedBoost: !!S.boostUsed });
     portalGameplay(false);
     portalHappy();
+    track('level_end', { level_name: S.mode === 'daily' ? 'daily' : String(S.level.n), level: S.mode === 'daily' ? 0 : S.level.n, success: 1, stars: S.winStars, moves: S.movesUsed || 0, used_boost: S.boostUsed ? 1 : 0 });
     S.winKeys = adsAvailable() ? ['x3', 'claim'] : ['claim'];
     confetti();
     feedback(settings, 'win');
@@ -928,6 +939,7 @@ function update(dt, now) {
     S.shakes.set(boom.id, now);
     feedback(settings, 'lose');
     portalGameplay(false);
+    track('level_end', { level_name: S.mode === 'daily' ? 'daily' : String(S.level.n), level: S.mode === 'daily' ? 0 : S.level.n, success: 0, reason: S.loseReason, moves: S.movesUsed || 0 });
     return;
   }
   // проигрыш: ходы кончились, а запутанные верёвки остались
@@ -939,6 +951,7 @@ function update(dt, now) {
     S.loseKeys = [...(adsAvailable() && !S.adContinueUsed ? ['adMoves'] : []), 'undo', 'restart'];
     feedback(settings, 'lose');
     portalGameplay(false);
+    track('level_end', { level_name: S.mode === 'daily' ? 'daily' : String(S.level.n), level: S.mode === 'daily' ? 0 : S.level.n, success: 0, reason: S.loseReason, moves: S.movesUsed || 0 });
   }
 }
 
@@ -1039,7 +1052,11 @@ requestAnimationFrame(frame);
 // заставка уходит, когда 3D загружен и нарисован первый кадр; в демо и с ?nosplash её нет
 const nextFrames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 runSplash({ ready: (threeReady || Promise.resolve()).then(nextFrames), skip: query.has('demo') || query.has('nosplash') }).then(markGameReady);
-initAds({ onAdState, dev: import.meta.env.DEV }).then(() => applyPlatformLang(platformLang()));
+initAnalytics(getLang());
+initAds({ onAdState, dev: import.meta.env.DEV }).then(() => {
+  applyPlatformLang(platformLang());
+  if (privacyNeeded()) resize(); // появился пункт «Конфиденциальность»
+});
 initShop({ deliver, onChange: refreshShop }, { dev: import.meta.env.DEV });
 // наигранное время: копится, пока игра на экране (для акции и мягкого начала рекламы)
 setInterval(() => {

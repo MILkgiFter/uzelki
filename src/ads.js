@@ -4,7 +4,8 @@
 //  • режим разработки — тестовая «реклама» на 1.5 с, чтобы проверять сценарии в браузере;
 //  • иначе (обычный сайт) рекламы нет: кнопки «за рекламу» не показываются.
 // Ошибки рекламы никогда не ломают игру: не загрузилась — просто нет награды.
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
+import { analyticsAllowed, setAnalyticsConsent, track } from './analytics.js';
 import { CFG } from './config.js';
 import { PORTAL, initPortal, portalAd, portalReady } from './portal.js';
 import {
@@ -22,16 +23,49 @@ export const adProvider = () => (provider ? provider.name : 'none');
 
 // ---------- AdMob (Android) ----------
 
+// игрокам из ЕС/UK Google требует дать возможность поменять выбор — пункт «Конфиденциальность» в настройках
+let admob = null;
+let privacyRequired = false;
+export const privacyNeeded = () => privacyRequired;
+export async function showPrivacyOptions() {
+  if (!admob) return;
+  try {
+    await admob.showPrivacyOptionsForm();
+    applyAnalyticsConsent((await admob.requestConsentInfo())?.status || '');
+  } catch {
+    // форма недоступна — ничего страшного
+  }
+}
+
+// согласие на аналитику — по выбору в форме UMP (TcfPlugin.java читает цели IAB TCF)
+const Tcf = registerPlugin('Tcf');
+async function applyAnalyticsConsent(status) {
+  let purposes = '';
+  if (status === 'OBTAINED') {
+    try {
+      purposes = (await Tcf.getPurposeConsents())?.value || '';
+    } catch {
+      // нет плагина — считаем, что согласия нет
+    }
+  }
+  setAnalyticsConsent(analyticsAllowed(status, purposes));
+}
+
 async function admobProvider(AdMob) {
   const A = CFG.ads.admob;
+  admob = AdMob;
   try {
     // согласие (GDPR/UMP): форма только там, где обязательна
+    let status = '';
     try {
       const info = await AdMob.requestConsentInfo();
-      if (info?.isConsentFormAvailable && info.status === 'REQUIRED') await AdMob.showConsentForm();
+      status = info?.status || '';
+      privacyRequired = info?.privacyOptionsRequirementStatus === 'REQUIRED';
+      if (info?.isConsentFormAvailable && status === 'REQUIRED') status = (await AdMob.showConsentForm())?.status || status;
     } catch {
       // без формы реклама показывается неперсонализированной
     }
+    applyAnalyticsConsent(status);
     await AdMob.initialize({ initializeForTesting: A.testing });
   } catch {
     return null;
@@ -161,6 +195,7 @@ export async function initAds({ onAdState, dev = false } = {}) {
     } catch {
       provider = null; // плагин не загрузился — играем без рекламы
     }
+    if (!provider) setAnalyticsConsent(false); // согласие не выяснили — не собираем
   }
   try {
     if (!provider) provider = await crazyProvider();
@@ -189,6 +224,7 @@ async function run(kind) {
 export async function showRewarded() {
   if (!provider) return false;
   const earned = await run('rewarded');
+  track('ad_rewarded', { earned: earned ? 1 : 0 });
   // игрок сам посмотрел рекламу — межуровневая сдвигается, как будто только что была
   if (earned) lastAdAt = performance.now();
   return earned;
@@ -215,5 +251,6 @@ export async function betweenLevels(level, storage = localStorage) {
   lastAdAt = now;
   const shown = await run('interstitial');
   if (shown) bumpAdStat(storage, day, 'inter');
+  track('ad_interstitial', { level, shown: shown ? 1 : 0 });
   return shown;
 }
