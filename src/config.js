@@ -225,7 +225,9 @@ export const CFG = {
   analytics: { queue: 60 }, // столько событий копим до решения о согласии
 
   // Веб-портал CrazyGames (src/portal.js)
-  portal: { crazySdk: 'https://sdk.crazygames.com/crazygames-sdk-v3.js' },
+  // crazyAds: false — Basic Launch: реклама у CrazyGames отключена, кнопок «за рекламу» быть не должно (правило площадки);
+  // включить после перевода игры на Full Launch
+  portal: { crazySdk: 'https://sdk.crazygames.com/crazygames-sdk-v3.js', crazyAds: false },
 
   // Ежедневные задания (на карте под испытанием дня): 3 разных вида в день, награда монетами
   tasks: {

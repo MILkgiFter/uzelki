@@ -162,7 +162,7 @@ async function yandexProvider() {
 // ---------- CrazyGames ----------
 
 async function crazyProvider() {
-  if (PORTAL !== 'crazy' || !(await initPortal())) return null;
+  if (PORTAL !== 'crazy' || !(await initPortal()) || !CFG.portal.crazyAds) return null; // без рекламы кнопки «×3» и т. п. скрыты
   return { name: 'crazy', rewarded: () => portalAd('rewarded'), interstitial: () => portalAd('midgame') };
 }
 
