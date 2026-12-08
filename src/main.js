@@ -8,7 +8,7 @@ import { loadInventory, saveInventory, spend } from './boosters.js';
 import { makeFlyer, stepFlyer } from './physics.js';
 import { loadSettings, saveSettings, feedback, unlockAudio, silence, setMusic } from './sound.js';
 import { initGL, resizeGL, renderGL, glReady, setGLStyle } from './glrender.js';
-import { computeLayout, draw, hitRope, ropePixels, cardButtons, winButtonsTop, loseButtonsTop, shopLayout, offerLayout } from './render.js';
+import { computeLayout, uiScale, draw, hitRope, ropePixels, cardButtons, winButtonsTop, loseButtonsTop, shopLayout, offerLayout } from './render.js';
 import {
   loadCoins, saveCoins, winReward, buyBoosterWithCoins, noAdsBought, setNoAds,
   coinAdsLeft, boosterAdsLeft, freeBooster, bumpAdStat, dayIndex, grantsFor, applyGrant,
@@ -464,17 +464,22 @@ function doMove(m, now = clock()) {
   return true;
 }
 
+let uiK = 1; // во сколько раз интерфейс крупнее обычного (render.js uiScale)
 function resize() {
-  const dpr = view ? view.dpr : window.devicePixelRatio || 1;
-  const W = view ? view.W : window.innerWidth;
-  const H = view ? view.H : window.innerHeight;
+  // на широком экране весь интерфейс крупнее: логический экран меньше, а точек на него больше
+  uiK = view ? 1 : uiScale(window.innerWidth, window.innerHeight);
+  const dpr = view ? view.dpr : (window.devicePixelRatio || 1) * uiK;
+  const W = view ? view.W : window.innerWidth / uiK;
+  const H = view ? view.H : window.innerHeight / uiK;
   canvas.width = Math.round(W * dpr);
   canvas.height = Math.round(H * dpr);
-  canvas.style.width = W + 'px';
-  canvas.style.height = H + 'px';
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (useGL) resizeGL(glCanvas, W, H, dpr);
   if (three) three.resize3D(threeCanvas, W, H, dpr);
+  for (const c of [canvas, glCanvas, threeCanvas]) {
+    c.style.width = W * uiK + 'px';
+    c.style.height = H * uiK + 'px';
+  }
   if (S) L = computeLayout(W, H, S.level, { privacy: privacyNeeded() });
 }
 
@@ -561,22 +566,29 @@ function puff(pts, color) {
 
 function confetti() {
   const now = clock();
-  for (let i = 0; i < 70; i++) {
-    const w = CFG.wool[i % CFG.wool.length];
+  const F = CFG.winFx;
+  const piece = (i, x, y, vx, vy, delay) =>
     S.fx.push({
       kind: 'confetti',
-      x: L.W / 2 + (Math.random() - 0.5) * 60,
-      y: L.H * 0.42,
-      vx: (Math.random() - 0.5) * 520,
-      vy: -250 - Math.random() * 380,
+      x,
+      y,
+      vx,
+      vy,
       g: 700,
       r: 4 + Math.random() * 4,
       rot: Math.random() * 6,
       spin: (Math.random() - 0.5) * 12,
-      color: w.main,
-      t0: now + Math.random() * 120,
+      color: CFG.wool[i % CFG.wool.length].main,
+      t0: now + delay + Math.random() * 120,
       life: 1400 + Math.random() * 600,
     });
+  for (let i = 0; i < F.confetti; i++) {
+    piece(i, L.W / 2 + (Math.random() - 0.5) * 60, L.H * 0.42, (Math.random() - 0.5) * 520, -250 - Math.random() * 380, 0);
+  }
+  // хлопушки по нижним углам
+  for (let i = 0; i < F.cannon * 2; i++) {
+    const left = i % 2 === 0;
+    piece(i, left ? 0 : L.W, L.H * 0.85, (left ? 1 : -1) * (120 + Math.random() * 420), -420 - Math.random() * 420, 300);
   }
 }
 
@@ -1003,7 +1015,7 @@ function update(dt, now) {
 
 const local = (e) => {
   const rect = canvas.getBoundingClientRect();
-  return [e.clientX - rect.left, e.clientY - rect.top];
+  return [(e.clientX - rect.left) / uiK, (e.clientY - rect.top) / uiK];
 };
 canvas.addEventListener('pointerdown', (e) => {
   unlockAudio();
@@ -1018,7 +1030,7 @@ canvas.addEventListener('pointerdown', (e) => {
 canvas.addEventListener('pointermove', (e) => {
   if (map) {
     if (map.down) {
-      const dy = e.clientY - map.down.y;
+      const dy = (e.clientY - map.down.y) / uiK;
       if (Math.abs(dy) > 8) map.down.moved = true;
       if (map.down.moved) {
         const ml = mapLayout(L, mapInfo(), 0);

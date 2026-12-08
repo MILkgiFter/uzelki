@@ -37,7 +37,32 @@ export const CFG = {
   toastMs: 1800,
   boardPad: 18,
   // Широкий экран (компьютер, CrazyGames): катушки и буфер — левая колонка, бустеры — правая, доска крупно по центру
-  wide: { minW: 700, aspect: 1.15, sideMin: 300, sideMax: 380, sideK: 0.26, gap: 18, topGap: 44, maxCell: 120 },
+  wide: {
+    minW: 700, aspect: 1.15, sideMin: 276, sideMax: 380, sideK: 0.26, gap: 18, topGap: 30, maxCell: 120,
+    // весь интерфейс увеличивается так, будто окно baseW×baseH (на 1920×1080 — почти вдвое)
+    baseW: 1000,
+    baseH: 560,
+    // фон: тёплый свет от доски к краям и лучи
+    bg: ['#FFF4D6', '#FFE3A6', '#F8BE6E'],
+    rays: 22,
+    rayAlpha: 0.2,
+    // доска в деревянной рамке: цвет верха, рамка, её ширина, скругление, толщина (px) и контур
+    board: { top: '#FFF6E2', frame: '#E59A55', border: 7, radius: 16, thick: 12, ink: 2.5 },
+    // клубки по краям: x, y — доли экрана, r — доля высоты, c — цвет шерсти
+    balls: [
+      { x: 0.05, y: 0.9, r: 0.15, c: 0 },
+      { x: 0.165, y: 0.97, r: 0.09, c: 2 },
+      { x: 0.97, y: 0.96, r: 0.15, c: 1 },
+      { x: 0.865, y: 1.0, r: 0.08, c: 4 },
+      { x: 0.03, y: 0.24, r: 0.06, c: 3 },
+      { x: 0.965, y: 0.27, r: 0.065, c: 0 },
+    ],
+    ballBob: 5, // на сколько качается, px
+    ballTurn: 0.16, // на сколько поворачивается, рад
+    ballMs: 4200, // период качания
+  },
+  // Победа: лучи за карточкой и конфетти (из центра и из двух хлопушек по краям)
+  winFx: { rays: 14, rayAlpha: 0.5, turnMs: 14000, confetti: 70, cannon: 45 },
   boardTopGap: 10, // доска прижата к буферу, снизу место под бустеры
   boosterBarH: 92,
   boosterGap: 96,
@@ -235,9 +260,9 @@ export const CFG = {
     dropRadius: 0.55, // насколько близко к лунке надо отпустить конец
     grabRadius: 0.55, // насколько близко к шайбе надо нажать
     adMoves: 5, // ходов за рекламу после проигрыша
-    threeUntil: 3, // уровни с 3 верёвками
-    sixUntil: 10, // с 6
-    nineUntil: 22, // с 9, дальше 12
+    threeUntil: 2, // уровни с 3 верёвками
+    sixUntil: 6, // с 6
+    nineUntil: 16, // с 9, дальше 12
     tutorialUntil: 2, // на этих уровнях показываем руку-подсказку
   },
 
@@ -306,7 +331,7 @@ export const CFG = {
       heart: { levels: [17], early: true },
       climb: { levels: [3, 45], early: false, dragMs: 250, gapMs: 90, betweenMs: 250 }, // длинный — быстрее
       bomb: { levels: [23], early: true },
-      genius: { levels: [9], early: true },
+      genius: { levels: [5], early: true },
       hard: { levels: [20], early: true },
     },
   },
@@ -327,16 +352,16 @@ export const CFG = {
   // Новые механики: с какого уровня появляются (этап «Масштаб»)
   mechanics: {
     stones: {
-      from: 12, share: 0.6, min: 2, max: 4, growEvery: 12, // камни в лунках — туда ставить нельзя
+      from: 7, share: 0.6, min: 2, max: 4, growEvery: 12, // камни в лунках — туда ставить нельзя
     },
     locks: {
-      from: 18, share: 0.5, max: 3, growEvery: 14, maxN: 3, // замок на кольце: откроется, когда распутаешь N верёвок
+      from: 12, share: 0.5, max: 3, growEvery: 14, maxN: 3, // замок на кольце: откроется, когда распутаешь N верёвок
     },
     colorHoles: {
       from: 30, share: 0.5, min: 3, max: 5, growEvery: 20, // цветная лунка: только кольцо своего цвета
     },
     fuses: {
-      from: 23, every: 2, max: 2, growEvery: 20, slack: 1, // бомба: распутать верёвку за N ходов (каждый второй уровень)
+      from: 19, every: 2, max: 2, growEvery: 20, slack: 1, // бомба: распутать верёвку за N ходов (каждый второй уровень)
     },
   },
 

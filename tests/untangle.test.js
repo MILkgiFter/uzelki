@@ -118,11 +118,11 @@ describe('камни', () => {
 });
 
 describe('замки', () => {
-  it('есть с 18-го уровня, и решение не трогает закрытый замок', () => {
-    expect(generateUntangle(15).locks.length).toBe(0);
-    expect(generateUntangle(18).locks.length, 'первый уровень с замком').toBeGreaterThanOrEqual(1);
+  it('есть с 12-го уровня, и решение не трогает закрытый замок', () => {
+    expect(generateUntangle(11).locks.length).toBe(0);
+    expect(generateUntangle(12).locks.length, 'первый уровень с замком').toBeGreaterThanOrEqual(1);
     const withLocks = [];
-    for (let n = 18; n <= 80 && withLocks.length < 5; n++) if (generateUntangle(n).locks.length) withLocks.push(n);
+    for (let n = 12; n <= 80 && withLocks.length < 5; n++) if (generateUntangle(n).locks.length) withLocks.push(n);
     expect(withLocks.length).toBe(5);
     for (const n of withLocks) {
       const l = generateUntangle(n);

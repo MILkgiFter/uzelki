@@ -343,14 +343,14 @@ function canvasTexture(c) {
 
 // Верх доски: светлая панель с лунками
 function boardTopCanvas(L, level, fx, fy, fw, fh) {
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const dpr = Math.min(2, renderer.getPixelRatio()); // с учётом увеличенного интерфейса на широком экране
   const c = document.createElement('canvas');
   c.width = Math.ceil(fw * dpr);
   c.height = Math.ceil(fh * dpr);
   const g = c.getContext('2d');
   g.scale(dpr, dpr);
   // светлая панель и мягкие лунки
-  g.fillStyle = CFG.colors.toonBoard;
+  g.fillStyle = L.wide ? CFG.wide.board.top : CFG.colors.toonBoard;
   g.fillRect(0, 0, fw, fh);
   const hr = L.cell * T().puckR;
   // фигурная доска: клетки вне фигуры закрашены фоном — доска видна сердцем/ромбом/крестом
@@ -431,19 +431,80 @@ function clearScene() {
   }
 }
 
+// Фон широкого экрана: тёплый свет от центра и лучи (на телефоне фон ровный)
+let bgTex = null;
+let bgKey = '';
+function wideBackground() {
+  const key = Math.round(W) + ':' + Math.round(H);
+  if (bgTex && bgKey === key) return bgTex;
+  if (bgTex) bgTex.dispose();
+  const D = CFG.wide;
+  const c = document.createElement('canvas');
+  c.width = Math.round(W);
+  c.height = Math.round(H);
+  const g = c.getContext('2d');
+  const R = Math.hypot(W, H) / 2;
+  const grad = g.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, R);
+  D.bg.forEach((col, i) => grad.addColorStop(i / (D.bg.length - 1), col));
+  g.fillStyle = grad;
+  g.fillRect(0, 0, W, H);
+  g.fillStyle = `rgba(255, 255, 255, ${D.rayAlpha})`;
+  for (let i = 0; i < D.rays; i++) {
+    const a = (i / D.rays) * Math.PI * 2;
+    g.beginPath();
+    g.moveTo(W / 2, H / 2);
+    g.arc(W / 2, H / 2, R, a, a + Math.PI / D.rays);
+    g.fill();
+  }
+  bgTex = canvasTexture(c);
+  bgKey = key;
+  return bgTex;
+}
+
+// Широкий экран: деревянная рамка вокруг доски (на ярком фоне доска без неё теряется)
+function addBoardFrame(fx, fy, fw, fh, thick, side) {
+  const B = CFG.wide.board;
+  const slab = (grow, depth) => {
+    const x = -fw / 2 - grow;
+    const y = -fh / 2 - grow;
+    const X = -x;
+    const Y = -y;
+    const r = B.radius + grow - B.border;
+    const s = new THREE.Shape();
+    s.moveTo(x + r, y);
+    s.lineTo(X - r, y);
+    s.absarc(X - r, y + r, r, -Math.PI / 2, 0);
+    s.lineTo(X, Y - r);
+    s.absarc(X - r, Y - r, r, 0, Math.PI / 2);
+    s.lineTo(x + r, Y);
+    s.absarc(x + r, Y - r, r, Math.PI / 2, Math.PI);
+    s.lineTo(x, y + r);
+    s.absarc(x + r, y + r, r, Math.PI, Math.PI * 1.5);
+    return new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments: 8 });
+  };
+  const body = new THREE.Mesh(slab(B.border, thick), side);
+  body.position.set(fx + fw / 2, -(fy + fh / 2), -thick - 1); // чуть ниже верха доски с лунками
+  body.castShadow = true;
+  body.receiveShadow = true;
+  scene.add(body);
+  const out = new THREE.Mesh(slab(B.border + B.ink, thick + B.ink), outlineMat());
+  out.position.set(fx + fw / 2, -(fy + fh / 2), -thick - 1 - B.ink);
+  scene.add(out);
+}
+
 function buildLevel(S, L) {
   clearScene();
   fitCamera(L);
   const w = L.ropeW;
-  scene.background = iconMode ? null : new THREE.Color(CFG.colors.toonBg);
+  scene.background = iconMode ? null : L.wide ? wideBackground() : new THREE.Color(CFG.colors.toonBg);
   // толстая доска: верх с лунками, бока кремовые
   const f = CFG.boardFrame;
   const fx = L.bx - f;
   const fy = L.by - f;
   const fw = L.bw + 2 * f;
   const fh = L.bh + 2 * f;
-  const thick = L.cell * T().boardThick;
-  const side = toonMaterial(CFG.colors.toonBoardSide);
+  const thick = L.wide ? CFG.wide.board.thick : L.cell * T().boardThick;
+  const side = toonMaterial(L.wide ? CFG.wide.board.frame : CFG.colors.toonBoardSide);
   const top = new THREE.MeshToonMaterial({ map: canvasTexture(boardTopCanvas(L, S.level, fx, fy, fw, fh)), gradientMap: toonGradient() });
   const shadowOnly = iconMode ? new THREE.ShadowMaterial({ opacity: 0.28 }) : null;
   if (S.level.voids && S.level.voids.length && !iconMode) {
@@ -477,6 +538,7 @@ function buildLevel(S, L) {
     boardMesh.receiveShadow = true;
     boardMesh.castShadow = !iconMode;
     scene.add(boardMesh);
+    if (L.wide && !iconMode) addBoardFrame(fx, fy, fw, fh, thick, side);
   }
   // земля под доской — ловит тень от доски
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(fw * 3, fh * 3), new THREE.ShadowMaterial({ opacity: 0.18 }));

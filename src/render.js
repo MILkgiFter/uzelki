@@ -11,6 +11,13 @@ const FONT = 'ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI"
 
 // ---------- Геометрия ----------
 
+// Во сколько раз увеличить весь интерфейс (только широкий экран; телефон — всегда 1)
+export function uiScale(W, H) {
+  const w = CFG.wide;
+  if (W < w.minW || W <= H * w.aspect) return 1;
+  return Math.max(1, Math.min(W / w.baseW, H / w.baseH));
+}
+
 // extra.privacy — показать в настройках «Конфиденциальность» (игрокам из ЕС/UK, где Google этого требует)
 export function computeLayout(W, H, level, extra = {}) {
   const Wd = CFG.wide;
@@ -151,7 +158,7 @@ function rrect(ctx, x, y, w, h, r) {
 }
 
 function offscreen(w, h) {
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = Math.max(2, window.devicePixelRatio || 1); // на широком экране интерфейс увеличен — с запасом чёткости
   const c = document.createElement('canvas');
   c.width = Math.ceil(w * dpr);
   c.height = Math.ceil(h * dpr);
@@ -848,6 +855,7 @@ function drawBoosters(ctx, S, L, now) {
 function drawParticles(ctx, S, now) {
   S.fx = S.fx.filter((p) => now - p.t0 < p.life);
   for (const p of S.fx) {
+    if (now < p.t0) continue; // ещё не вылетела (хлопушки — с задержкой)
     const t = (now - p.t0) / 1000;
     const k = (now - p.t0) / p.life;
     const x = p.x + p.vx * t;
@@ -882,10 +890,11 @@ function drawParticles(ctx, S, now) {
 
 // ---------- Оверлеи ----------
 
-function card(ctx, L, alpha, top, h) {
+function card(ctx, L, alpha, top, h, behind = null) {
   ctx.globalAlpha = alpha * 0.6;
   ctx.fillStyle = C.overlay;
   ctx.fillRect(0, 0, L.W, L.H);
+  if (behind) behind(L.W / 2, top + h / 2);
   ctx.globalAlpha = alpha;
   const w = Math.min(320, L.W - 36);
   const x = (L.W - w) / 2;
@@ -980,12 +989,35 @@ function pillButton(ctx, b, label, { primary = false, ad = false, enabled = true
   ctx.globalAlpha = a0;
 }
 
+// Солнечные лучи за карточкой победы: медленно вращаются и гаснут к краям
+function winRays(ctx, L, x, y, alpha, now) {
+  const F = CFG.winFx;
+  const R = Math.hypot(L.W, L.H) * 0.5;
+  const g = ctx.createRadialGradient(x, y, 0, x, y, R);
+  g.addColorStop(0, 'rgba(255, 224, 130, 1)');
+  g.addColorStop(1, 'rgba(255, 224, 130, 0)');
+  ctx.save();
+  ctx.globalAlpha = alpha * F.rayAlpha;
+  ctx.fillStyle = g;
+  ctx.translate(x, y);
+  ctx.rotate((now / F.turnMs) * Math.PI * 2);
+  ctx.translate(-x, -y);
+  ctx.beginPath();
+  for (let i = 0; i < F.rays; i++) {
+    const a0 = (i / F.rays) * Math.PI * 2;
+    ctx.moveTo(x, y);
+    ctx.arc(x, y, R, a0, a0 + Math.PI / F.rays);
+  }
+  ctx.fill();
+  ctx.restore();
+}
+
 function drawWin(ctx, S, L, now) {
   const a = Math.max(0, Math.min(1, (now - S.endAt) / 320));
   const btnTop = winButtonsTop(L);
   const top = btnTop - 196;
   const buttons = cardButtons(L, S.winKeys, btnTop);
-  const dy = card(ctx, L, a, top, 196 + buttons.length * 58 + 8);
+  const dy = card(ctx, L, a, top, 196 + buttons.length * 58 + 8, (x, y) => winRays(ctx, L, x, y, a, now));
   ctx.save();
   ctx.translate(0, dy);
   // звёзды выскакивают по очереди
@@ -1725,6 +1757,83 @@ function gearIcon(ctx, x, y, color = C.outline) {
   ctx.restore();
 }
 
+// Клубок шерсти для фона — один раз в картинку, дальше только сдвиг и поворот
+const ballCache = new Map();
+function ballSprite(r, c) {
+  const key = Math.round(r) + ':' + c;
+  if (ballCache.has(key)) return ballCache.get(key);
+  if (ballCache.size > 40) ballCache.clear(); // окно тянули мышкой — не копить старые размеры
+  const wool = CFG.wool[c % CFG.wool.length];
+  const size = r * 2.4;
+  const { c: cv, g } = offscreen(size, size);
+  g.translate(size / 2, size / 2);
+  const disc = () => {
+    g.beginPath();
+    g.arc(0, 0, r, 0, Math.PI * 2);
+  };
+  disc();
+  g.fillStyle = wool.main;
+  g.fill();
+  g.save();
+  disc();
+  g.clip();
+  // тень снизу справа
+  g.fillStyle = wool.dark;
+  g.globalAlpha = 0.35;
+  g.beginPath();
+  g.rect(-r * 2, -r * 2, r * 4, r * 4);
+  g.arc(-r * 0.22, -r * 0.24, r * 1.02, 0, Math.PI * 2, true);
+  g.fill('evenodd');
+  // витки: три пучка нитей под разными углами
+  g.lineCap = 'round';
+  for (const [ang, n, off] of [[0.5, 6, -0.1], [-0.75, 5, 0.15], [1.65, 4, 0.3]]) {
+    g.save();
+    g.rotate(ang);
+    for (let i = 0; i < n; i++) {
+      const y = (off + (i - n / 2) * 0.15) * r;
+      for (const [col, a, w, dy] of [[wool.dark, 0.6, 0.085, 0.025], [wool.light || '#FFFFFF', 0.45, 0.03, -0.03]]) {
+        g.strokeStyle = col;
+        g.globalAlpha = a;
+        g.lineWidth = r * w;
+        g.beginPath();
+        g.moveTo(-r * 1.1, y + dy * r);
+        g.quadraticCurveTo(0, y + dy * r + r * 0.34, r * 1.1, y + dy * r);
+        g.stroke();
+      }
+    }
+    g.restore();
+  }
+  // блик
+  g.globalAlpha = 0.35;
+  g.fillStyle = '#FFFFFF';
+  g.beginPath();
+  g.ellipse(-r * 0.42, -r * 0.5, r * 0.24, r * 0.13, -0.7, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+  g.globalAlpha = 1;
+  disc();
+  g.strokeStyle = C.outline;
+  g.lineWidth = Math.max(2.5, r * 0.06);
+  g.stroke();
+  const out = { cv, size };
+  ballCache.set(key, out);
+  return out;
+}
+
+// Клубки по краям широкого экрана: тихо качаются, поле не закрывают
+function drawBalls(ctx, L, now) {
+  const w = CFG.wide;
+  w.balls.forEach((b, i) => {
+    const t = (now / w.ballMs) * Math.PI * 2 + i * 1.7;
+    const { cv, size } = ballSprite(b.r * L.H, b.c);
+    ctx.save();
+    ctx.translate(b.x * L.W, b.y * L.H + Math.sin(t) * w.ballBob);
+    ctx.rotate(Math.sin(t * 0.5) * w.ballTurn);
+    ctx.drawImage(cv, -size / 2, -size / 2, size, size);
+    ctx.restore();
+  });
+}
+
 function drawShelf(ctx, L) {
   recess(ctx, L.shelf, 22);
 }
@@ -2312,6 +2421,7 @@ export function draw(ctx, S, L, now) {
     ctx.fillRect(0, 0, L.W, L.H);
   } else ctx.drawImage(background(L.W, L.H), 0, 0, L.W, L.H);
 
+  if (L.wide) drawBalls(ctx, L, now);
   drawShelf(ctx, L);
   drawHud(ctx, S, L);
 
