@@ -39,7 +39,7 @@
 - [ ] Выложить ролик в TikTok / Shorts / Reels (делает пользователь).
 - [ ] Решение: просмотры и «как называется?» → этап 2. Нет → менять подачу или идею.
 
-- CrazyGames (2026-12-06): «Knots: Untangle Rope Puzzle» отправлена на проверку (Awaiting review) (Basic Launch: сборка `dist-crazy` без кнопок рекламы — `CFG.portal.crazyAds=false`, язык из SDK, gameplayStart после загрузки; обложки `store/covers/`, видео `store/crazy/crazy-{landscape,portrait}.mp4` из `/?demo&level=23&clean&wide` и `&size=1080x1620`). Широкая раскладка для компьютера. После одобрения и перехода на Full Launch — включить `crazyAds`.
+- CrazyGames (2026-12-06): «Knots: Untangle Rope Puzzle» отклонена 2026-12-08 («общее качество не дотягивает», та же формулировка, что у «Стрелок») (Basic Launch: сборка `dist-crazy` без кнопок рекламы — `CFG.portal.crazyAds=false`, язык из SDK, gameplayStart после загрузки; обложки `store/covers/`, видео `store/crazy/crazy-{landscape,portrait}.mp4` из `/?demo&level=23&clean&wide` и `&size=1080x1620`). Широкая раскладка для компьютера. После одобрения и перехода на Full Launch — включить `crazyAds`.
 
 - Poki (2026-12-06): заявка «Submit your game» отправлена (ссылка на GitHub Pages, скриншоты `store/poki/`); доступа к порталу нет до их ответа на почту. GitHub Pages обновлён до текущей сборки (push 2026-12-06).
 - Android 1.0.3 после одобрения 1.0.2: новая заставка, «Knots» на английской заставке, широкая раскладка для планшетов.
